@@ -1,0 +1,1262 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Arc implementation guide</title>
+<meta name="claude:search" content="An interactive delivery guide for Beghou consultants implementing Arc, with Arc Studio and Arc Data Excellence kept separate. A start screen asks what you are delivering; a pop-up then asks which modules (12 Arc Studio modules such as IC Operations, Roster or Targeting; or Data Aggregation, MDM and Data Warehouse on Arc DE). Four phase tiles (Define, Design, Develop, Launch) select the tasks by role, checkpoint gates, outputs and templates. Separate tabs hold a timeline planner and checklists that export to PowerPoint, contacts with email templates, and reference. Looks like a navy header with four large phase tiles above white task sheets.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
+<style>
+/* Layout: welcome (choose product) -> sticky navy bar (product, section tabs, switch) -> module row -> Tasks: four phase tiles on navy, then white task sheets. Timeline, Checklists, Contacts and Reference are separate tabs. */
+:root{color-scheme:light dark;
+--display:"Geist",Arial,Helvetica,sans-serif;--body:"Geist",Arial,Helvetica,sans-serif;
+--navy:#020434;--lav:#edf0fa;--dblue:#00288a;--teal:#3aaca9;--blue:#008fed;--pink:#e60f65;
+--bg:light-dark(#f5f6fc,#070920);--surface:light-dark(#ffffff,#0f1234);--ink:light-dark(#020434,#eceefb);--mute:light-dark(#4f5573,#a4a9c8);
+--line:light-dark(#d9deef,#272c55);--field:light-dark(#edf0fa,#161a47);--deep:light-dark(#020434,#1a1f5c);
+--inv-bg:light-dark(#020434,#edf0fa);--inv-fg:light-dark(#ffffff,#020434);
+--teal-ink:light-dark(#1b6f6c,#5cd0cc);--blue-ink:light-dark(#0065ad,#5cb9ff);--dblue-ink:light-dark(#00288a,#a3b8ff);--pink-ink:light-dark(#c40b55,#ff6aa3);--pink-tint:light-dark(#fde6ef,#3a1028);
+--teal-tint:light-dark(#d9f0ef,#123b3f);--blue-tint:light-dark(#d9eefc,#0d3157);
+--warn:light-dark(#fff0d1,#33270f);--warn-ink:light-dark(#734600,#ffcf7a);
+--g-req:light-dark(#00288a,#6f8df0);
+--shadow:0 1px 2px light-dark(rgba(2,4,52,.05),rgba(0,0,0,.3))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 78px)}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow-x:clip;margin:0}
+a{color:var(--blue-ink)}
+h1,h2,h3{font-family:var(--display);line-height:1.1;margin:0;text-wrap:balance}
+h2{font-size:clamp(26px,3.2vw,38px);font-weight:600;letter-spacing:-.02em}
+h3{font-size:20px;font-weight:600;letter-spacing:-.01em}
+button,input,textarea{font:inherit}
+button{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin-inline:auto}
+.sub{color:var(--mute);margin:10px 0 0;max-width:68ch;font-size:17px}
+.sub.sm{font-size:15px}
+.field-band{background:var(--field)}
+/* shell: welcome screen, sticky product bar with section tabs, module context row */
+.band-x{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.view{min-height:70vh}
+h2{font-size:clamp(28px,3.4vw,40px);letter-spacing:-.025em}
+select{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);cursor:pointer;max-width:100%}
+
+.welcome{background:var(--navy);color:#fff;min-height:100dvh;display:grid;align-items:center;padding-top:calc(env(safe-area-inset-top,0px) + 48px);padding-bottom:48px}
+.welcome .wrap{width:100%}
+.welcome :focus-visible,.top :focus-visible,.ctx :focus-visible,.hero :focus-visible{outline-color:#7cc8ff}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;color:#c9cdea;margin:0 0 clamp(28px,5vw,56px)}
+.brand::before,.pname::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--pink)}
+.welcome h1{font-size:clamp(40px,6.2vw,76px);font-weight:600;letter-spacing:-.04em;line-height:1;outline:0}
+.welcome .lede{font-size:18px;color:#c9cdea;max-width:52ch;margin:18px 0 0}
+.doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:clamp(32px,5vw,56px)}
+@media(max-width:640px){.doors{grid-template-columns:1fr}}
+.door{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:12px;min-height:clamp(220px,25vw,290px);padding:clamp(22px,3vw,36px);border:1px solid rgba(237,240,250,.24);border-radius:22px;transition:background .15s,color .15s,border-color .15s;--mk:#5cb9ff}
+.door[data-prod=de]{--mk:#5cd0cc}
+.door:focus-visible{outline:3px solid #7cc8ff;outline-offset:3px}
+.door i{width:14px;height:14px;border-radius:4px;background:var(--mk);margin-bottom:6px}
+.door b{font:600 clamp(28px,3.4vw,42px)/1.05 var(--display);letter-spacing:-.03em}
+.door .dd{font-size:17px;line-height:1.45;color:#c9cdea;max-width:38ch}
+.door .dm{margin-top:auto;padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;font-weight:600;color:#8fd6d3}
+.door .go{border:1px solid currentColor;border-radius:999px;padding:6px 14px;color:#fff}
+.door:hover .go{background:var(--navy);border-color:var(--navy);color:#fff}
+.door:hover{background:var(--lav);color:var(--navy);border-color:var(--lav);--mk:#0065ad}
+.door[data-prod=de]:hover{--mk:#1b6f6c}
+.door:hover .dd{color:#3b4163}
+.door:hover .dm{color:#1b6f6c}
+.draftline{margin:28px 0 0;font-size:13.5px;line-height:1.5;color:#b9bfe6;max-width:80ch}
+.draftline b{color:#fff;font-weight:600}
+.draftline b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pink);margin-right:8px}
+
+.top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding-top:env(safe-area-inset-top,0px);border-bottom:1px solid rgba(237,240,250,.14)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;min-height:60px}
+.pname{font:600 17px/1.2 var(--display);letter-spacing:-.01em;display:flex;align-items:center;gap:10px;margin-right:auto;white-space:nowrap;outline:0}
+.home{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 10px;margin-right:6px;border:1px solid rgba(237,240,250,.28);border-radius:10px;font-size:14.5px;font-weight:600;color:#c9cdea;white-space:nowrap}
+.home svg{width:16px;height:16px;flex:none}
+.home:hover{color:#fff;border-color:#fff}
+.home:focus-visible{outline:3px solid #7cc8ff}
+.tabs{display:flex;gap:2px}
+.tabs button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 14px;border-radius:10px;display:inline-flex;align-items:center;font-size:15px;font-weight:500;color:#c9cdea;white-space:nowrap}
+.tabs button:hover{color:#fff;background:rgba(237,240,250,.08)}
+.tabs button:focus-visible{outline:3px solid #7cc8ff;outline-offset:-3px}
+.tabs button[aria-current=page]{background:var(--lav);color:var(--navy);font-weight:600;box-shadow:inset 0 -3px 0 var(--pink)}
+.lnk{all:unset;box-sizing:border-box;cursor:pointer;color:#8fd6d3;font-size:14.5px;font-weight:600;min-height:44px;display:inline-flex;align-items:center;padding:0 4px;border-radius:8px;white-space:nowrap;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(143,214,211,.45)}
+.lnk:hover{color:#fff;text-decoration-color:#fff}
+.lnk:focus-visible{outline:3px solid #7cc8ff}
+@media(max-width:980px){.top .wrap{padding-top:6px}.tabs{order:3;flex-basis:100%;overflow-x:auto;scrollbar-width:none;margin-inline:-6px;padding-bottom:8px}html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 124px)}}
+.ctx{background:var(--navy);color:#fff}
+.ctx .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding-block:10px}
+.mlab{color:#b9bfe6;font-size:14.5px}
+#modSum{font-weight:600;font-size:16px}
+
+/* phase tiles */
+.hero{background:var(--navy);color:#fff;padding-top:clamp(10px,1.6vw,18px);padding-bottom:clamp(28px,3.6vw,44px)}
+.rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.node{all:unset;box-sizing:border-box;min-width:0;cursor:pointer;display:flex;flex-direction:column;gap:6px;position:relative;color:#fff;border:1px solid rgba(237,240,250,.22);border-radius:20px;padding:22px 22px 18px;min-height:176px;transition:background .15s,border-color .15s;--cs:#5cb9ff;--cda:#5cd0cc;--cde:#a3b8ff}
+.node:hover{background:rgba(237,240,250,.08);border-color:rgba(237,240,250,.6)}
+.node:focus-visible{outline:3px solid #7cc8ff;outline-offset:2px}
+.nk{font-size:13.5px;font-weight:600;color:#b9bfe6;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.nk::after{content:"";flex:none;width:16px;height:16px;border-radius:50%;border:1.5px solid rgba(237,240,250,.5)}
+.nm{font:600 clamp(26px,2.8vw,36px)/1.05 var(--display);letter-spacing:-.03em;margin-top:4px}
+.ds{font-size:15px;color:#c9cdea;line-height:1.4}
+.tk{display:grid;gap:3px;margin-top:auto;padding-top:14px;font-size:13.5px;font-weight:500;color:#d5daf5;line-height:1.35}
+.tl{display:flex;align-items:baseline;gap:8px}
+.tl::before{content:"";flex:none;width:8px;height:8px;border-radius:2px;background:var(--cs);transform:translateY(-1px)}
+.tl-da::before{background:var(--cda)}.tl-de::before{background:var(--cde)}
+.gt{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:600;color:#fff}
+.node .tk:empty{display:none}
+.dia{flex:none;width:9px;height:9px;background:var(--pink);transform:rotate(45deg);margin-inline:2px}
+.node[aria-selected=true]{background:var(--lav);color:var(--navy);border-color:var(--lav);--cs:#0065ad;--cda:#1b6f6c;--cde:#00288a}
+.node[aria-selected=true] .nk{color:#3b4163}
+.node[aria-selected=true] .nk::after{border-color:var(--pink);background:var(--pink);box-shadow:inset 0 0 0 3px var(--lav)}
+.node[aria-selected=true] .ds,.node[aria-selected=true] .tk{color:#3b4163}
+.node[aria-selected=true] .gt{color:var(--navy)}
+.node[aria-selected=true] .dia{background:var(--pink)}
+.railkey{font-size:13.5px;color:#b9bfe6;margin-top:14px;display:flex;align-items:center;gap:10px}
+@media(max-width:860px){.rail{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.node{padding:16px 16px 14px;min-height:150px}}
+
+/* tasks */
+#results{padding-top:clamp(28px,4vw,48px)}
+.rhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:18px 32px}
+.rtools{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
+.tool label,.tool .flab{display:block;font-size:13.5px;font-weight:600;color:var(--mute);margin-bottom:6px}
+#rNote{color:var(--mute);font-size:15px;margin:6px 0 0;max-width:72ch}
+.startnote{margin:22px 0 0;padding:14px 18px;border-radius:12px;background:var(--teal-tint);max-width:86ch;font-size:15.5px}
+.startnote b{font-weight:600}
+#tracks{margin-top:clamp(18px,2.6vw,28px)}
+.emptystate p{margin:0 0 18px}
+.notes{margin-top:22px}
+.notes .h4{padding-bottom:8px}
+.nt summary{font:600 15.5px/1.3 var(--body);padding:10px 0;min-height:44px}
+.nt summary::after{font-size:20px}
+.nt>div{padding:0 0 14px}
+.nt p{margin:0;color:var(--mute);font-size:15px;max-width:66ch}
+.how{margin-top:14px}
+
+/* reference */
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px clamp(24px,4vw,48px);margin-top:18px}
+.rules div{border-top:2px solid var(--ink);padding-top:12px}
+.rules b{display:block;font:600 18px/1.25 var(--display);margin-bottom:4px}
+.rules span{color:var(--mute);font-size:15.5px}
+@media(max-width:860px){.rules{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.rules{grid-template-columns:1fr;gap:18px}}
+.rsec{margin-top:clamp(28px,4vw,44px);font-size:22px}
+.reswide{max-width:860px}
+
+/* module picker dialog */
+.pk-b{padding:18px 24px 24px;display:grid;gap:14px}
+.pkops{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 16px;font-size:14.5px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.pkops .reset+.reset{margin-left:14px}
+.pklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+.pklist.one{grid-template-columns:1fr}
+@media(max-width:560px){.pklist{grid-template-columns:1fr}}
+.pk{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-size:15.5px;font-weight:500;line-height:1.3}
+.pk:hover{border-color:var(--ink)}
+.pk input{width:20px;height:20px;accent-color:var(--pink);margin:0;flex:none}
+.pk:has(input:checked){background:var(--pink-tint);border-color:var(--pink-ink);font-weight:600}
+.dl-a button:disabled{opacity:.45;cursor:default}
+.draftfoot{grid-column:1/-1;border-top:1px solid rgba(237,240,250,.16);padding-top:18px;font-size:13.5px;color:#b9bfe6;max-width:none}
+/* dialogs stay centred above the page even when showModal is unavailable */
+dialog{position:fixed;inset:0;margin:auto;height:fit-content;z-index:40;overflow:auto}
+dialog:not([open]){display:none}
+
+.lbl{font-size:14px;color:var(--mute);font-weight:600}
+#rTitle{font-size:clamp(34px,4.6vw,52px);margin-top:2px;letter-spacing:-.035em}
+#rSum{font-size:clamp(17px,1.6vw,19px);color:var(--mute);margin:8px 0 0;max-width:64ch}
+.modstrip{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.modstrip:empty{display:none}
+.modstrip a,.modstrip span{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:5px 11px;min-height:36px;font-size:14px;font-weight:600;color:var(--ink);text-decoration:none}
+.modstrip a::after{content:"↗";color:var(--blue-ink)}
+.modstrip a:hover{border-color:var(--ink)}
+.modstrip span{color:var(--mute);font-weight:500;background:transparent;border-style:dashed}
+.emptystate{margin-top:28px;padding:clamp(24px,4vw,48px);border:2px dashed var(--line);border-radius:18px;text-align:center;color:var(--mute);font-size:18px}
+.emptystate svg{display:block;margin:0 auto 12px;width:40px;height:40px}
+.block{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,2.6vw,30px);margin-top:14px;box-shadow:var(--shadow)}
+.bk{display:inline-block;color:var(--pink-ink);background:var(--pink-tint);font-weight:600;font-size:13.5px;border-radius:8px;padding:3px 10px}
+.block h3{font-size:clamp(22px,2.4vw,29px);margin-top:10px}
+.goal{font-size:17px;line-height:1.45;color:var(--mute);margin:8px 0 0;max-width:64ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:28px clamp(24px,3.5vw,48px);margin-top:22px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.h4{font:600 16px/1.2 var(--display)}
+.h4row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:8px;border-bottom:1px solid var(--ink)}
+.cnt{font-size:13.5px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.todo{list-style:none;margin:0;padding:0}
+.todo li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;padding:13px 0;border-bottom:1px solid var(--line);font-size:16.5px;line-height:1.45}
+.todo li:last-child{border-bottom:0}
+.who{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;align-self:start;max-width:190px;padding-top:2px}
+@media(max-width:560px){.todo li{grid-template-columns:1fr}.who{justify-content:flex-start;max-width:none}}
+.only{display:inline-block;font-size:12px;font-weight:600;color:var(--teal-ink);background:var(--teal-tint);border-radius:999px;padding:3px 9px;margin-left:8px;vertical-align:2px;white-space:nowrap}
+.r{font-size:12px;font-weight:600;line-height:1;padding:5px 8px;border-radius:6px;white-space:nowrap;border:1.5px solid transparent}
+.r-PM{background:var(--inv-bg);color:var(--inv-fg)}
+.r-DA{background:var(--teal-tint);color:var(--teal-ink)}
+.r-DEV{background:var(--blue-tint);color:var(--blue-ink)}
+.r-PD{border-color:var(--dblue-ink);color:var(--dblue-ink)}
+.r-QA{border-color:var(--mute);color:var(--ink)}
+.r-Client{border-color:var(--mute);border-style:dashed;color:var(--ink)}
+.r-Vendor{border-color:var(--mute);border-style:dotted;color:var(--ink)}
+.empty{color:var(--mute);font-size:16px}
+.todo li.empty{display:block}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.mbtn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:0 13px;min-height:44px;cursor:pointer;font-size:14px;font-weight:600}
+.mbtn:hover{border-color:var(--ink)}
+.mbtn svg{width:16px;height:16px;flex:none;color:var(--blue-ink)}
+.src{display:block;margin-top:10px;font-size:13px;color:var(--teal-ink);font-weight:600}
+aside{display:grid;gap:14px}
+.cp{background:var(--deep);color:#fff;border-radius:14px;padding:18px 20px}
+.cp .cph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font:600 20px/1.15 var(--display);margin-bottom:8px}
+.cp .cph i{flex:none;width:12px;height:12px;background:var(--pink);transform:rotate(45deg);margin-inline:3px 2px}
+.cp .lbl{color:#b9bfe6;margin-bottom:6px;font-size:13.5px}
+.cp p{margin:0;color:#e3e6f8;font-size:15.5px}
+.card{background:var(--field);border-radius:14px;padding:18px 20px}
+.have{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;font-size:15.5px}
+.have li{position:relative;padding-left:26px}
+.have li::before{content:"";position:absolute;left:3px;top:.4em;width:12px;height:6px;border-left:2.5px solid var(--teal-ink);border-bottom:2.5px solid var(--teal-ink);transform:rotate(-45deg)}
+.reslist{padding-inline:4px}
+.res{list-style:none;margin:8px 0 0;padding:0}
+.res li{border-top:1px solid var(--line)}
+.res a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;text-decoration:none;color:var(--ink);min-height:44px}
+.res a:hover b{text-decoration:underline;text-underline-offset:3px}
+.res b{font-weight:600;font-size:15.5px;display:block}
+.res b::after{content:" ↗";color:var(--blue-ink);font-weight:500}
+.res small{color:var(--mute);font-size:14px;display:block;margin-top:1px;line-height:1.4}
+.res em{font-style:normal;font-size:12px;font-weight:600;color:var(--mute);white-space:nowrap;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.gap{margin:16px 0 0;padding:14px 18px;border-radius:12px;background:var(--warn);color:var(--warn-ink);max-width:80ch}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:32px;flex-wrap:wrap}
+.pager button{border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:12px;padding:0 20px;min-height:48px;cursor:pointer;font-weight:600}
+#next{background:var(--inv-bg);color:var(--inv-fg);border-color:var(--inv-bg);margin-left:auto}
+.pager button:disabled{opacity:.35;cursor:default}
+.xrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:20px}
+.xbtn{display:inline-flex;align-items:center;gap:9px;border:0;background:var(--inv-bg);color:var(--inv-fg);border-radius:12px;padding:0 20px;min-height:48px;cursor:pointer;font-weight:600;font-size:15px}
+.xbtn svg{width:18px;height:18px;flex:none}
+.xbtn:disabled{opacity:.5;cursor:default}
+.xst{font-size:14px;color:var(--mute)}
+.pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:16px 20px;margin-top:20px}
+#pfShared{max-width:640px}
+.fld label,.fld .flab{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+.fld input{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);min-height:48px;font-variant-numeric:tabular-nums}
+.fld small{display:block;color:var(--mute);font-size:13px;margin-top:6px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:3px;background:var(--field)}
+.seg button{border:0;background:transparent;color:var(--ink);border-radius:9px;padding:0 16px;min-height:44px;cursor:pointer;font-weight:600;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--inv-bg);color:var(--inv-fg)}
+.pcard{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,2.6vw,30px);margin-top:20px;box-shadow:var(--shadow)}
+.pcard>h3{font-size:24px}
+.psum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:20px;font-variant-numeric:tabular-nums}
+.psum:empty{display:none}
+.psum div{background:var(--surface);padding:12px 16px}
+.psum span{display:block;font-size:13px;font-weight:600;color:var(--mute)}
+.psum b{display:block;font:600 19px/1.25 var(--display);margin-top:2px}
+.warnbox{background:var(--warn);color:var(--warn-ink);padding:14px 18px;border-radius:12px;margin-top:16px;font-weight:500}
+.gantt{margin-top:18px;font-variant-numeric:tabular-nums}
+.g-row{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:0 16px;align-items:center;border-top:1px solid var(--line)}
+.g-row.g-axis{border-top:0}
+.g-lab{padding-block:8px}
+.g-lab b{display:block;font-size:15px;font-weight:600;line-height:1.3}
+.g-lab small{display:block;color:var(--mute);font-size:13px;line-height:1.35}
+.g-track{position:relative;height:50px;background-image:linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:var(--gw) 100%;border-right:1px solid var(--line)}
+.g-axis .g-track{height:30px;background-image:none;border-right:0}
+.g-tick{position:absolute;top:4px;font-size:12px;font-weight:600;color:var(--mute);white-space:nowrap;padding-left:5px;border-left:1px solid var(--line);height:26px}
+.g-today{position:absolute;top:4px;height:26px;border-left:2px solid var(--pink-ink);padding-left:5px;font-size:12px;font-weight:600;color:var(--pink-ink);background:var(--surface)}
+.g-now{position:absolute;top:0;bottom:0;border-left:2px dotted var(--pink-ink)}
+.g-bar{position:absolute;top:16px;height:18px;border-radius:5px}
+.k-req{background:var(--g-req)}.k-build{background:var(--blue)}.k-test{background:var(--teal)}
+.k-uat{border:2px solid var(--ink);background:var(--surface)}.k-launch{background:var(--mute)}
+.g-cp{position:absolute;top:16px;height:18px;width:2px;margin-left:-1px;background:var(--surface)}
+.g-cp i{position:absolute;bottom:calc(100% + 1px);left:50%;transform:translateX(-50%);font:600 11px/1.2 var(--body);color:var(--mute)}
+.g-ms{position:absolute;top:18px;width:14px;height:14px;margin-left:-7px;background:var(--pink);transform:rotate(45deg)}
+.g-msl{position:absolute;top:15px;font-size:13px;font-weight:600;line-height:20px;white-space:nowrap;background:var(--surface);padding-inline:4px}
+.g-key{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;font-size:13px;color:var(--mute)}
+.g-key span{display:inline-flex;align-items:center;gap:8px}
+.g-key i{flex:none;width:22px;height:10px;border-radius:3px}
+.g-key i.d{width:10px;height:10px;border-radius:0;background:var(--pink);transform:rotate(45deg);margin-inline:3px}
+@media(max-width:640px){.g-row{grid-template-columns:1fr}.g-axis .g-lab{display:none}.g-lab{padding-bottom:0}.g-track{height:42px}.g-bar,.g-cp{top:14px}.g-ms{top:16px}.g-msl{top:13px}}
+.ticket{margin-top:22px;background:var(--deep);color:#fff;border-radius:16px;padding:clamp(18px,2.4vw,26px)}
+.tkh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:10px 20px}
+.tkh b{font:600 20px/1.2 var(--display);display:block}
+.ticket .sub{color:#b9bfe6;font-size:15px;margin-top:6px}
+.tbtn{border:1px solid rgba(237,240,250,.4);background:transparent;color:#fff;border-radius:10px;padding:0 14px;min-height:44px;cursor:pointer;font-size:14px;font-weight:600;white-space:nowrap}
+.tbtn:hover{border-color:#fff}
+.tbtn:focus-visible{outline-color:#7cc8ff}
+.tkst{font-size:13.5px;color:#8fd6d3;min-height:1.4em;margin-top:6px}
+.ticket ul{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 32px;font-variant-numeric:tabular-nums}
+.ticket li{padding:10px 0;border-top:1px solid rgba(237,240,250,.18);display:flex;flex-wrap:wrap;gap:2px 10px;justify-content:space-between}
+.ticket li span{color:#b9bfe6}
+.ticket li b{font-weight:600}
+.clcard{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,2.6vw,30px);margin-top:20px;box-shadow:var(--shadow)}
+.clh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px}
+.clh h3{font-size:24px}
+.prog{display:flex;align-items:center;gap:clamp(14px,2.4vw,24px);margin-top:10px}
+.prog b{font:600 clamp(34px,4.4vw,48px)/.95 var(--display);letter-spacing:-.03em;min-width:2.6ch;font-variant-numeric:tabular-nums}
+.pmid{flex:1;display:grid;gap:6px}
+.pmid span{font-size:14px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.prog .tr{height:10px;background:var(--field);border-radius:5px;overflow:hidden}
+.prog .fl{height:100%;background:var(--teal);width:0;transition:width .3s}
+.reset{border:0;background:none;color:var(--blue-ink);cursor:pointer;padding:0 4px;min-height:44px;font-size:15px;font-weight:600;white-space:nowrap}
+.cl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px clamp(28px,5vw,64px);margin-top:22px}
+.cl h4{font:600 16px/1.2 var(--display);margin:0}
+.cl ul{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--ink)}
+.cl label{display:flex;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;min-height:48px;font-size:16px;line-height:1.4}
+.cl li:last-child label{border-bottom:0}
+.cl input{width:22px;height:22px;accent-color:var(--teal);flex:none;margin:0}
+.cl input:checked+span{color:var(--mute);text-decoration:line-through}
+.tw{overflow-x:auto}
+.tcard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px clamp(14px,2vw,22px);margin-top:12px;box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;padding:14px 16px 14px 0;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+th{font-size:14px;color:var(--mute);font-weight:600;border-bottom-color:var(--ink);padding-bottom:10px}
+td:first-child{font-weight:600}
+.ctab td:first-child{font-family:var(--display);font-size:17px;white-space:nowrap}
+.ctitle{margin-top:clamp(28px,4vw,40px);font-size:24px}
+.pc{display:grid;gap:2px;margin-bottom:12px}
+.pc:last-child{margin-bottom:0}
+.pc b{font-weight:600}
+.pc small{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.pc .mbtn{justify-self:start;margin-top:6px}
+.more{margin-top:24px}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:16px 0;font:600 19px/1.2 var(--display);list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:500 26px/1 var(--body);color:var(--mute)}
+details[open] summary::after{content:"–"}
+details>div{padding:0 0 22px}
+@media(max-width:600px){table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack tr:last-child{border-bottom:0}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal!important}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;white-space:normal;color:var(--mute);font-weight:600;font-size:13px;font-family:var(--body)}.stack td:empty{display:none}}
+dialog{border:0;border-radius:18px;padding:0;width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 32px);background:var(--surface);color:var(--ink);box-shadow:0 24px 60px rgba(2,4,52,.35)}
+dialog::backdrop{background:rgba(2,4,52,.55)}
+.dl-h{background:var(--navy);color:#fff;padding:18px 24px;display:flex;justify-content:space-between;gap:16px;align-items:start}
+.dl-h h3{font-size:22px}
+.dl-h small{display:block;color:#b9bfe6;font-size:14px;margin-top:4px}
+.x{all:unset;cursor:pointer;width:44px;height:44px;display:grid;place-items:center;border-radius:10px;color:#fff;font-size:24px;flex:none}
+.x:hover{background:rgba(237,240,250,.12)}
+.x:focus-visible{outline:3px solid #7cc8ff}
+.dl-b{padding:20px 24px 24px;display:grid;gap:14px}
+.dl-b label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
+.dl-b input,.dl-b textarea{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.dl-b textarea{min-height:240px;resize:vertical;line-height:1.5}
+.to{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:16px}
+.to b{font-weight:600;overflow-wrap:anywhere}
+.dl-a{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dl-a a,.dl-a button{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.dl-a .pri{background:var(--inv-bg);color:var(--inv-fg);border-color:var(--inv-bg)}
+.dl-n{font-size:13px;color:var(--mute);margin:0}
+footer{background:var(--navy);color:#c9cdea;font-size:15px}
+footer a{color:#8fd6d3}
+footer .fg{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px clamp(28px,5vw,72px)}
+@media(max-width:760px){footer .fg{grid-template-columns:1fr}}
+footer h3{color:#fff;margin-bottom:10px}
+footer p{margin:0;max-width:56ch}
+footer ul{margin:0;padding-left:18px}
+footer li{margin:6px 0}
+</style>
+
+<main class="welcome band-x" id="welcome" hidden>
+ <div class="wrap">
+  <p class="brand">Arc implementation guide</p>
+  <h1>What are you delivering?</h1>
+  <p class="lede">Pick the product. You'll choose your modules next, and you can switch at any time.</p>
+  <div class="doors" id="doors">
+   <button class="door" type="button" data-prod="studio"><i aria-hidden="true"></i><b>Arc Studio</b><span class="dd">A shell module configured for a client, such as Targeting, Account Planning or an IC Dashboard.</span><span class="dm"><span>12 modules</span><span class="go">Choose Arc Studio</span></span></button>
+   <button class="door" type="button" data-prod="de"><i aria-hidden="true"></i><b>Arc Data Excellence</b><span class="dd">Data warehouse, MDM or data aggregation delivery on Arc DE.</span><span class="dm"><span>3 modules</span><span class="go">Choose Arc DE</span></span></button>
+  </div>
+  <p class="draftline"><b>Framework preview.</b> Built from Arc-SOP-001 v1.1 (draft), the Arc DE and Data Agg playbooks, and the Project Playbook list. Not yet approved.</p>
+ </div>
+</main>
+
+<div id="app" hidden>
+<header class="top band-x">
+ <div class="wrap">
+  <button class="home" type="button" id="home" aria-label="Home: choose Arc Studio or Arc Data Excellence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Home</button>
+  <h1 class="pname" id="pName" tabindex="-1"></h1>
+  <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+  <button class="lnk" type="button" id="swap"></button>
+ </div>
+</header>
+<div class="ctx band-x">
+ <div class="wrap"><span class="mlab">Delivering</span><span id="modSum"></span><button class="lnk" type="button" id="modBtn" data-pick>Change modules</button></div>
+</div>
+
+<section id="tasks">
+ <div class="hero band-x">
+  <div class="wrap">
+   <div class="rail" role="tablist" aria-label="Delivery phase" id="rail"></div>
+   <div class="railkey" id="railkey"><i class="dia" aria-hidden="true"></i><span>Checkpoint gate: don't move past it without the sign-off</span></div>
+  </div>
+ </div>
+ <div class="band view" id="results">
+  <div class="wrap">
+   <div class="rhead">
+    <div>
+     <div class="lbl" id="rKick"></div>
+     <h2 id="rTitle"></h2>
+     <p id="rSum"></p>
+    </div>
+    <div class="rtools">
+     <div class="tool" id="trkFld"><span class="flab" id="trkLab">Track</span><div class="seg" id="trk" role="group" aria-labelledby="trkLab"></div></div>
+     <div class="tool" id="roleFld"><label for="roles">Show tasks for</label><select id="roles"></select></div>
+    </div>
+   </div>
+   <p id="rNote"></p>
+   <p class="startnote" id="startNote"><b>Start with the shell module wherever you can.</b> Before you commit to custom work or start configuration, get the Product Delivery Lead (Taylor Mikkola or Mai Wendland) to review the scope, requirements and any mockups.</p>
+   <div id="tracks"></div>
+   <div class="pager" id="pager"><button id="prev" type="button">Previous phase</button><button id="next" type="button">Next phase</button></div>
+  </div>
+ </div>
+</section>
+
+<section class="band view" id="timeline" hidden>
+ <div class="wrap">
+  <h2>Plan your timeline backwards from go-live</h2>
+  <p class="sub" id="tlSub"></p>
+  <form class="pf" id="pfShared" autocomplete="off">
+   <div class="fld"><label for="client">Client</label><input type="text" id="client" placeholder="e.g. Acme Pharma"><small>Used in exports and email templates.</small></div>
+   <div class="fld"><label for="golive">Target go-live</label><input type="date" id="golive"><small>The example date is 13 weeks from today.</small></div>
+  </form>
+  <div class="emptystate" id="planEmpty"><p>Choose your modules to plan a timeline.</p><button class="xbtn" type="button" data-pick>Choose modules</button></div>
+  <div id="planStudio" class="pcard">
+   <form class="pf" id="pfStudio" autocomplete="off" style="margin-top:0">
+    <div class="fld"><label for="bw">Core build (weeks)</label><input type="number" id="bw" min="6" max="26" value="6"><small>6 is the starting point. Custom views add time.</small></div>
+    <div class="fld"><label for="rw">Requirements + approval (weeks)</label><input type="number" id="rw" min="1" max="12" value="2"></div>
+    <div class="fld"><label for="uw">Client UAT (days)</label><input type="number" id="uw" min="3" max="30" value="7"><small>Set this around your client's availability.</small></div>
+   </form>
+   <details class="nt how"><summary>How the dates are worked out</summary><div><p>Guide minimums: requirements take at least 1–2 weeks, the core build at least 6 weeks, the client preview comes at about 90% (never earlier than 1 week before the build ends), internal testing takes at least 1 week, and the launch request goes in 1 week before go-live (3 days at the latest).</p></div></details>
+   <div id="pwarnS"></div>
+   <div class="psum" id="psumS"></div>
+   <div class="gantt" id="ganttS"></div>
+   <div class="ticket"><div class="tkh"><div><b>Your first DevOps ticket: "Project Timelines"</b><div class="sub">Paste these dates in so developers who aren't in data team meetings know the milestones.</div></div><button class="tbtn" type="button" id="tixCopy">Copy dates</button></div><div class="tkst" id="tixSt" aria-live="polite"></div><ul id="tix"></ul></div>
+  </div>
+  <div id="planDA" class="pcard">
+   <h3>Data Aggregation</h3>
+   <p class="sub sm">The Data Agg playbook runs seven build phases over 14–23 weeks. Go-live starts deployment and hypercare.</p>
+   <div class="fld" style="margin-top:16px"><span class="flab">Plan with</span><div class="seg" id="daMode" role="group" aria-label="Duration assumption"><button type="button" data-m="min" aria-pressed="false">Shortest durations</button><button type="button" data-m="max" aria-pressed="true">Longest durations</button></div></div>
+   <div id="pwarnD"></div>
+   <div class="psum" id="psumD"></div>
+   <div class="gantt" id="ganttD"></div>
+  </div>
+  <p class="gap" id="planNone">Timeline planning covers Data Aggregation. The sources don't publish durations for MDM or Data Warehouse yet.</p>
+  <div class="xrow" id="xGanttRow"><button class="xbtn" id="xGantt" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download as PowerPoint</button><span class="xst" id="xGanttSt" aria-live="polite">One editable 16:9 slide per plan, in Beghou colors.</span></div>
+ </div>
+</section>
+
+<section class="band view" id="checklists" hidden>
+ <div class="wrap">
+  <h2>Checklists</h2>
+  <p class="sub">Your ticks are saved only in this browser. Use one copy per project.</p>
+  <div id="clwrap"></div>
+  <div class="xrow" id="xCheckRow"><button class="xbtn" id="xCheck" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download as PowerPoint</button><span class="xst" id="xCheckSt" aria-live="polite">One status slide per checklist, for a status deck.</span></div>
+ </div>
+</section>
+
+<section class="band view" id="contacts" hidden>
+ <div class="wrap">
+  <h2>Who does what</h2>
+  <p class="sub">Each "Email" button opens a ready-to-edit template that picks up the client, modules and dates from the timeline planner. Nothing is sent from this page.</p>
+  <div id="ctwrap"></div>
+ </div>
+</section>
+
+<section class="band view" id="reference" hidden>
+ <div class="wrap">
+  <h2 id="refTitle"></h2>
+  <div id="refBody"></div>
+  <div class="more" id="refTables">
+   <details><summary>What to prepare, and when</summary><div class="tw"><table class="stack" id="prep"><thead><tr><th>Item</th><th>Owner</th><th>Approved by</th><th>Needed</th></tr></thead><tbody></tbody></table></div></details>
+   <details><summary>What goes in a DevOps ticket</summary><div class="tw"><table class="stack" id="tf"><thead><tr><th>Field</th><th>What to include</th><th>Needed for first build?</th></tr></thead><tbody></tbody></table></div></details>
+   <details><summary>Common terms</summary><div class="tw"><table class="stack" id="gl"><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody></tbody></table></div></details>
+  </div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap fg">
+  <div>
+   <h3>Can't find a resource?</h3>
+   <p>If something would help teams across Beghou, <a href="https://beghouconsultinginc.sharepoint.com/:l:/s/ProductSolutions/JABlfCeqYKTgTJ7iWfHpPSr9ATDQnZklsWLGnrAL1hqhM8I?nav=ZDljZTlmYWQtYTAwMC00MDk4LTgwM2YtZjliZmI5OGZlMTYz">submit a Product Intake Form</a> and the team will help find or build it. You can also browse the <a href="https://github.com/beghou-core/beghou-ai-skills-library">Beghou AI Skills Library</a>.</p>
+  </div>
+  <div>
+   <h3>Sources</h3>
+   <ul id="srcList"></ul>
+  </div>
+  <p class="draftfoot" id="draftNote"></p>
+ </div>
+</footer>
+</div>
+
+<dialog id="pick" aria-labelledby="pkTitle">
+ <form id="pkForm">
+  <div class="dl-h"><div><h3 id="pkTitle"></h3><small>Pick as many as apply. You can change this at any time.</small></div><button class="x" type="button" id="pkClose" aria-label="Close without changing modules">×</button></div>
+  <div class="pk-b">
+   <div class="pkops"><span id="pkCount" aria-live="polite"></span><span><button class="reset" type="button" id="pkAll">Select all</button><button class="reset" type="button" id="pkNone">Clear</button></span></div>
+   <div class="pklist" id="pkList"></div>
+   <div class="dl-a"><button class="pri" type="submit" id="pkGo">Show tasks</button><span class="dl-n" id="pkHint"></span></div>
+  </div>
+ </form>
+</dialog>
+
+<dialog id="mail" aria-labelledby="mTitle">
+ <div class="dl-h"><div><h3 id="mTitle"></h3><small id="mRole"></small></div><button class="x" type="button" id="mClose" aria-label="Close">×</button></div>
+ <form class="dl-b" method="dialog">
+  <div class="to"><span>To</span><b id="mTo"></b><button class="mbtn" type="button" id="mCopyTo">Copy address</button></div>
+  <div><label for="mSubj">Subject</label><input id="mSubj" type="text"></div>
+  <div><label for="mBody">Message</label><textarea id="mBody"></textarea></div>
+  <div class="dl-a">
+   <a class="pri" id="mOutlook" target="_blank" rel="noopener">Open in Outlook</a>
+   <a id="mMailto">Open in mail app</a>
+   <button type="button" id="mCopy">Copy message</button>
+  </div>
+  <p class="dl-n" id="mSt" aria-live="polite">Fill in the blank lines before you send. Nothing is sent from this page.</p>
+ </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script>
+{
+const SP='https://beghouconsultinginc.sharepoint.com';
+const GH='https://github.com/beghou-core/';
+const PB='From ARC Project Playbook (Mar 2026)';
+const DAPB='From ARC Data Agg Project Playbook';
+const DEPB='From Arc DE Project Playbook';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MAIL_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- modules (HubSpot SKUs; Arc DE per product team) ---------- */
+const MR=SP+'/sites/ProductSolutions/Shared%20Documents/Module%20Repository/';
+const MODS=[
+ {id:'ap',n:'Account Planning',t:'studio'},
+ {id:'al',n:'Alignment Management',t:'studio',f:['Alignment']},
+ {id:'tcp',n:'Targeting & Call Planning',t:'studio',f:['Targeting','Call Planning']},
+ {id:'crm',n:'CRM',t:'studio',f:['CRM']},
+ {id:'cm',n:'Customer Maintenance',t:'studio'},
+ {id:'ic',n:'IC Operations',t:'studio',f:['Incentive Compensation']},
+ {id:'le',n:'Launch Excellence',t:'studio',f:['Launch Excellence']},
+ {id:'mlr',n:'MLR',t:'studio'},
+ {id:'ro',n:'Roster Management',t:'studio',f:['Roster']},
+ {id:'sf',n:'Sales Forecasting',t:'studio'},
+ {id:'sr',n:'Sales Reporting',t:'studio'},
+ {id:'cu',n:'Custom module',t:'studio'},
+ {id:'da',n:'Data Aggregation',t:'de',f:['Data Aggregation']},
+ {id:'mdm',n:'MDM',t:'de',f:['MDM']},
+ {id:'dw',n:'Data Warehouse',t:'de'}
+];
+const byId=Object.fromEntries(MODS.map(m=>[m.id,m]));
+
+/* ---------- phases ---------- */
+const PH=[
+ {id:'define',n:'Define',d:'Need, scope and sign-off',studio:'Steps 1–2',da:'Data Agg phase 1',de:'Arc DE setup',gate:'Checkpoints 1 & 2'},
+ {id:'design',n:'Design',d:'Data and build plan',studio:'Step 3',da:'Data Agg phase 2 (FIA)',de:'Board and standards',gate:'Readiness review'},
+ {id:'develop',n:'Develop',d:'Build and keep it moving',studio:'Step 4',da:'Data Agg phases 3–6',de:'Sprints and Git workflow',gate:'50 / 75 / 90%'},
+ {id:'launch',n:'Launch',d:'Test, go live, hypercare',studio:'Step 5',da:'Data Agg phase 7',de:'Sprint close and sign-off',gate:'UAT sign-off'}
+];
+
+/* ---------- people ---------- */
+const people={
+ boaz:{n:'Boaz Adler',role:'Module SME · product demos',e:'boaz.adler@beghou.com',tpl:'demo'},
+ taylor:{n:'Taylor Mikkola',role:'Product Delivery Lead',e:'taylor.mikkola@beghou.com',tpl:'pd'},
+ mai:{n:'Mai Wendland',role:'Product Delivery Lead',e:'mai.wendland@beghou.com',tpl:'pd'},
+ siva:{n:'Siva Kristipati',role:'Arc Portal team',e:'siva.kristipati@beghou.com',tpl:'portal'},
+ udaya:{n:'Udaya Kanth Mangalagiri',role:'QA team',e:'udaya.mangalagiri@beghou.com',tpl:'qa'},
+ chris:{n:'Chris Weathers',role:'SSO setup',e:'chris.weathers@beghou.com',tpl:'sso'},
+ launch:{n:'Arc Studio launch support',role:'Production launch requests · Arc Studio',e:'',tpl:'launch',first:'team',btn:'launch support'},
+ helpdesk:{n:'IT help desk',role:'GitHub Enterprise access',e:'helpdesk@beghou.com',tpl:'github',first:'team',btn:'help desk'},
+ patrick:{n:'Patrick Conroy',role:'Jira project setup and admin',e:'patrick.conroy@beghou.com',tpl:'jira'},
+ nadia:{n:'Nadia Daneshparvar',role:'Jira project setup and admin',e:'nadia.daneshparvar@beghou.com',tpl:'jira'},
+ mike:{n:'Mike McCaffrey',role:'Arc DE warehouse Jira template',e:'michael.mccaffrey@beghou.com',tpl:'dwtpl'},
+ launchDE:{n:'Arc DE launch support',role:'Production launch requests · Arc DE',e:'',tpl:'launchDE',first:'team',btn:'Arc DE launch support'}
+};
+const NOADDR='Address to be added';
+
+/* ---------- resources ---------- */
+const R={
+ kick:['Arc Studio kickoff playbook','Kickoff template: scope, timeline, stakeholders, sprints',SP+'/sites/ProductSolutions/Shared%20Documents/Welcome%20Packet/ARC%20Project%20Playbook.pptx','Design'],
+ raci:['RACI model template','Assign decision rights across workstreams',SP+'/:f:/s/ProductSolutions/IgCdaWptTnVzTIgmvx6VB-_zAaPvhUykn29aDf0BMSqoRKE?e=MPsd33','Define'],
+ faq:['Engagement setup FAQs','Access, environments and infrastructure checklist',SP+'/:x:/r/sites/ProductSolutions/Shared%20Documents/Project%20Playbook/Engagement%20Setup%20FAQs/Infra%20initial%20checklist%20v1.0.xlsx?d=w155e4b7223654d7eabe550dbdac6e49f&csf=1&web=1&e=GE9uH8','Define'],
+ demo:['Beghou Arc demo site','Live demo environment','https://workbench-demo.azurewebsites.net/demo-client/dashboard','Define'],
+ brd:['BRD templates','Purpose, objectives, KPI logic, business rules, risks, milestones',SP+'/:f:/r/sites/ProductSolutions/Shared%20Documents/BRD%20Repository/BRD%20Templates?csf=1&web=1&e=K6alAp','Define'],
+ brdai:['AI agent to build BRDs','Custom GPT with BRD templates and examples','https://chatgpt.com/g/g-p-69682dcf239081919177ecc8ed23a2b6-brd-doc-generator-v01/project','Define'],
+ tiles:['Portal tile best practices','Recommended module tiles (Beghou Design System)','https://internal.beghou.com/design/tiles-best-practices','Design'],
+ tix:['Ticket writing standards','Ticket fields, mockup rules, ticket states',SP+'/sites/ProductSolutions/Shared%20Documents/Welcome%20Packet/Ticket%20Writing%20Standards/DevOps%20Ticket%20Writing%20Guidance.pptx','Design'],
+ uat:['UAT & deployment templates','UAT plan, test cases, sign-off. The templates are still drafts.',SP+'/sites/ProductSolutions/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FProductSolutions%2FShared%20Documents%2FUAT%20Templates&viewid=401c024f%2Df64f%2D4f5f%2D8013%2D6d146b017c71','Launch'],
+ uatS:['AI agent for UAT – Arc Studio','Generates test scenarios and checks coverage','https://chatgpt.com/g/g-p-69b08bda1dcc81918c3817c95e7f9e94-uat-builder-arc-studio/project','Launch'],
+ pm:['Post-mortem guidance','Lessons learned after launch',SP+'/:b:/r/sites/Lighthouse/Delivery%20Templates/Delivery%20Templates/Data%20Warehouse/8_Post-Mortem/Project%20Post-Mortem%20Guidance.pdf?csf=1&web=1&e=nNXiMV','Launch'],
+ daPB:['ARC Data Agg Project Playbook','Prerequisites, build phases, RACI and best practices',SP+'/sites/DataAggregation/Shared%20Documents/Onboarding/ARC%20Data%20Agg%20Project%20Playbook.pptx','All phases'],
+ dePB:['Arc DE Project Management Playbook','GitHub, Jira and repository setup for Arc DE',SP+'/:w:/r/sites/ProductSolutions/_layouts/15/Doc.aspx?sourcedoc=%7BE03B1C98-4308-4BBE-9451-71DCF3659E64%7D&file=Arc%20DE%20Project%20Playbook.docx&action=default&mobileredirect=true','All phases'],
+ deKick:['Data Excellence kickoff playbook','Project setup and kickoff folder',SP+'/:f:/r/sites/DWMDMFunction/Shared%20Documents/1_Project%20Setup%20and%20Kickoff?csf=1&web=1&e=0dvatx','Define'],
+ deUat:['AI agent for UAT – Arc DE','Test scenarios and coverage checks','https://chatgpt.com/g/g-p-69b0865e7c4c81918b97206e7001825f-uat-builder-arc-data-excellence/project','Launch'],
+ ghGov:['beghou-github-governance','Branch, PR and repository standards',GH+'beghou-github-governance','GitHub'],
+ ghDoc:['arc-data-documentation','Layered warehouse design, naming and transformation rules in Databricks',GH+'arc-data-documentation','GitHub'],
+ ghApp:['arc-de-data-management-app','The Arc DE Data Management application codebase',GH+'arc-de-data-management-app','GitHub'],
+ ghSk:['arc-de-skills','Agentic coding skills and MCP servers for Arc DE',GH+'arc-de-skills','GitHub']
+};
+
+/* ---------- Arc Studio content (Implementation Guide) ---------- */
+const studio=[
+ {ph:'define',k:'Step 1 · Checkpoint 1',name:'Understand the need & show the solution',
+  goal:'Understand what the client needs, demo the right module and check how well the shell fits.',
+  todo:[
+   ['Capture the client inquiry: target users, business need, desired timing and the module(s) of interest.',['PM']],
+   ['Book a demo of the shell module with the Module SME (Boaz Adler). Cover core workflows, standard reports and recommended features.',['PM','PD'],['boaz']],
+   ['Capture high-level requirements, the data available, expected outputs, timing constraints and any custom requests.',['PM']],
+   ['Have each need classified as standard, configuration-only, minor customization or net-new development.',['PD'],['taylor','mai']],
+   ['Document assumptions, exclusions, dependencies and open questions.',['PM']],
+   ['Draft the scope timeline and get it approved by Product Delivery.',['PM','PD']]
+  ],
+  gate:['Checkpoint 1','The Product Delivery Lead confirms the direction before the team makes a firm client commitment or promises any customization.'],
+  have:['Client intake summary (PM)','Product demo notes (Module SME)','Initial scope and shell-fit assessment (Product Delivery)','Scope timeline draft (PM; Product Delivery approves)'],
+  df:[],
+  res:['kick','raci','faq','demo']},
+ {ph:'define',k:'Step 2 · Checkpoint 2',name:'Confirm requirements & design the solution',
+  goal:'Turn the client need into an approved, feasible plan before the build starts.',
+  todo:[
+   ['Document requirements in the approved BRD template: scope, personas, permissions, reports, calculations, data sources, integrations, assumptions, constraints and acceptance criteria.',['PM','Client']],
+   ['Call out every request that goes beyond the standard shell.',['PM']],
+   ['Create mockups for custom views or meaningful UX changes only. The shell BRD already covers out-of-the-box views.',['PM','DA']],
+   ['Review the BRD, mockups, approach and complexity with Product Delivery, and with the Configuration Developers when that helps.',['PM','PD','DEV'],['taylor','mai']],
+   ['Resolve feasibility questions before you present the design as a commitment.',['PD']],
+   ['Get written client approval for requirements, scope, delivery assumptions and any mockups.',['PM','Client']]
+  ],
+  gate:['Checkpoint 2','Product Delivery confirms feasibility first, then the client approves in writing. Configuration doesn\'t start until both are done. Plan any custom views for the enhancement phase.'],
+  have:['Approved BRD, including scope, assumptions and exclusions','Approved mockups (custom views only)','Written client approval'],
+  df:[['Contact the Arc Portal team','If you haven\'t yet, reach out to the Portal team to start Portal setup.',null,['siva']]],
+  res:['brd','brdai','tiles']},
+ {ph:'design',k:'Step 3 · Readiness review',name:'Get the data & build plan ready',
+  goal:'Prepare the data, architecture and tickets so the build can move without stalls.',
+  todo:[
+   ['Review the module schema and how each data table maps to the front-end views.',['DA']],
+   ['Take an inventory of client data, noting quality, transformations, refresh schedule and timing.',['DA']],
+   ['Map client data into the shell data model. Design custom tables only for approved custom views.',['DA']],
+   ['Plan or build the processes that populate the shell tables and the approved custom tables.',['DA']],
+   ['Create DevOps tickets that include BRD reference, purpose, mockup, behavior, data dependency, acceptance criteria and priority.',['DA','PM']],
+   ['Sequence tickets and data deliveries so nothing blocks for a preventable reason.',['PM','DA']],
+   ['Hold a development-readiness review with the PM, Data Analysts, Product Delivery and Configuration Developers.',['PM','DA','PD','DEV']]
+  ],
+  gate:['Readiness review','Developers start when the DevOps tickets, the data architecture file and the BRD all match.'],
+  have:['Data architecture file for this client (Data team owns; Product Delivery approves)','Source-to-target mapping for custom views','Data delivery dates (sample and production)','Prioritized DevOps backlog'],
+  df:[
+   ['Set up SSO from the start','Ask your client contact for their IT contact and SSO provider name, then connect them with Chris Weathers. Most of the setup can be done offline.',null,['chris']],
+   ['Never change User or Territory records in place','When users or alignments change, expire the old record and insert a new one with a new ID. Overwritten IDs have legal and IC payout consequences.',PB],
+   ['Your first ticket: Project Timelines','Log a ticket with the key milestone dates. The timeline planner below drafts them for you.',null]
+  ],
+  res:['tix']},
+ {ph:'develop',k:'Step 4 · 50 / 75 / 90%',name:'Build, coordinate & keep work moving',
+  goal:'Build the approved solution and resolve questions early.',
+  todo:[
+   ['Build the approved shell configuration and custom views.',['DEV']],
+   ['Provide working data, clarify mappings, validate calculations and answer ticket questions.',['DA']],
+   ['Give every custom table at least 5 sample records before development starts.',['DA']],
+   ['Reassign each ticket to whoever owns the next action, so they get notified.',['DA','DEV','PM']],
+   ['Don\'t let any ticket go more than 3 days without action. Nudge stalls during the build.',['PM']],
+   ['Hold a 30-minute weekly check-in (or two 15-minute ones) with the Data Analysts and Developers.',['PM','DA','DEV']],
+   ['When a ticket has a long back-and-forth of comments, set up a call between the developer and the analyst.',['PM']],
+   ['Record decisions in the DevOps ticket or the decision log.',['PM']],
+   ['Give QA test scripts for every customized feature or table.',['PM','DA','QA'],['udaya']]
+  ],
+  gate:['50 / 75 / 90%','Check progress at 50%, 75% and 90% of the build window. The 90% point is when the client preview happens.'],
+  have:['Full DevOps backlog with current statuses','The 50%, 75% and 90% checkpoints met or escalated'],
+  df:[
+   ['Ticket flow','To Do → Doing → Awaiting Approval on Staging → Approved on Staging → Done. The ticket writer reviews the work on staging and closes the ticket after the production push.','From DevOps Ticket Writing Guidance'],
+   ['Plan the user guide and training','The shell modules come with starter guides, but customized views need their own. Recommend a live end-user demo or a train-the-trainer session.',null]
+  ],
+  res:['tix']},
+ {ph:'launch',k:'Step 5 · UAT sign-off',name:'Test, launch & support the rollout',
+  goal:'Validate the solution, get client approval and launch with clear ownership.',
+  todo:[
+   ['Give the client an early look at about 90% complete, no sooner than 1 week before the build ends.',['PM']],
+   ['Sort preview feedback into defects, approved refinements and scope changes.',['PM']],
+   ['Protect at least 1 week for internal testing: functionality, data, calculations, role behavior, navigation and regression.',['QA','DA','PM']],
+   ['Confirm who owns UAT test scripts: the client, or us.',['PM','Client']],
+   ['Trace UAT results back to the approved requirements and acceptance criteria.',['PM','QA']],
+   ['Log out-of-scope requests in an enhancements tracker, separate from the launch bugs.',['PM']],
+   ['Get written (email is fine) UAT and launch approval.',['Client']],
+   ['Confirm production data is ready and loaded, and test user access, including SSO.',['DA','PM','Client']],
+   ['Request the production launch at least 1 week ahead (3 days minimum).',['PM'],['launch']]
+  ],
+  gate:['UAT sign-off','All UAT bugs are closed and production readiness is confirmed before release.'],
+  have:['Test evidence','Written UAT approval','Go-live confirmation','Enhancement / Phase 2 plan'],
+  df:[
+   ['Bug or change request?','A bug is something working incorrectly. A change request is new behavior nobody discussed before. Thank the tester, log changes to the backlog, and escalate anything essential to the Product Delivery Lead.',null],
+   ['Configuration freeze','Allow at least 3 days of configuration freeze before client demos and production pushes.',PB]
+  ],
+  res:['uat','uatS','pm']}
+];
+
+/* ---------- Data Aggregation content (Data Agg playbook) ---------- */
+const daPh=[
+ {ph:'define',n:1,name:'Requirements & data discovery',w:[1,2],
+  todo:[['Identify participating data sources: HUB, specialty pharmacies, distributors, copay.',['PM','Client']],['Review data sharing agreements.',['PM','Client']],['Collect file layouts and documentation from each vendor.',['DA','Vendor']],['Define reporting KPIs and dashboards.',['Client','PM']],['Identify PHI/PII handling requirements.',['PM','Client']]],
+  have:['Data source inventory','Reporting requirements document','Initial data mapping plan'],
+  df:[['Patient-level data means privacy work up front','Tokenization (Datavant or equivalent), Expert Determination scope and PHI vs de-identified boundaries must be settled before the build. Without them, programs face delays and rework.',DAPB],['Work backwards from the PDUFA date','Confirm the PDUFA date and plan launch readiness backwards from it. Define code freeze, data readiness and UAT entry/exit criteria now.',DAPB]],
+  res:['daPB','raci']},
+ {ph:'design',n:2,name:'Functional Interface Agreement (FIA) development',w:[2,3],
+  todo:[['Define file layouts.',['DA','Vendor']],['Map source fields to the ARC data model.',['DA']],['Document ENUM values and status codes.',['DA','Vendor']],['Establish file delivery schedules.',['PM','Vendor']],['Define validation rules.',['DA']]],
+  have:['Finalized FIA documentation','Source-to-target mapping','Data transformation rules'],
+  df:[['Who owns the FIA','Beghou is responsible for the FIA; the manufacturer is accountable; HUB and SP vendors are consulted.',DAPB]],
+  res:['daPB']},
+ {ph:'develop',n:3,name:'Data ingestion pipeline development',w:[2,4],
+  todo:[['Configure secure file transfer processes.',['DA']],['Build ingestion workflows.',['DA']],['Implement schema validation.',['DA']],['Implement basic data quality checks.',['DA']],['Store raw files in the ARC ingestion layer.',['DA']]],
+  have:['Automated file ingestion pipelines','Schema validation scripts','Initial data quality checks'],
+  df:[['Onboard every source the same way','File layout review → data mapping → test ingestion → validation testing → business rule confirmation → production deployment.',DAPB]],
+  res:['daPB']},
+ {ph:'develop',n:4,name:'Data transformation & standardization',w:[3,4],
+  todo:[['Apply business transformation rules.',['DA']],['Standardize pharmacy and provider identifiers.',['DA']],['Normalize patient status codes.',['DA']],['Deduplicate records.',['DA']],['Align data with the ARC data model.',['DA']]],
+  have:['Transformed ARC data tables','Standardized data schemas','Data quality monitoring logic'],df:[],res:[]},
+ {ph:'develop',n:5,name:'Data validation, Expert Determination & testing',w:[2,3],
+  todo:[['Validate record counts.',['DA']],['Verify transformation logic.',['DA']],['Run scenario-based testing (e.g. PA approved/denied, bridge, PAP).',['DA','Client']],['Compare ARC outputs with source data.',['DA']],['Resolve discrepancies.',['DA','Vendor']]],
+  have:['Test validation reports','Data reconciliation results','Issue tracking log'],df:[],res:['deUat']},
+ {ph:'develop',n:6,name:'Consumption layer development',w:[2,3],
+  todo:[['Develop outbound datasets.',['DA']],['Create extract views.',['DA']],['Build dashboards (e.g. Tableau).',['DEV','DA']],['Validate KPI calculations.',['DA','Client']]],
+  have:['Outbound data model','Operational dashboards','KPI validation documentation'],df:[],res:[]},
+ {ph:'launch',n:7,name:'Production deployment & hypercare',w:[2,4],
+  todo:[['Activate production pipelines.',['DA']],['Monitor data feed SLAs: file arrival times, record counts, file format, completeness.',['DA']],['Track anomalies: referral spikes, dispense drops, pharmacy reporting delays, inventory inconsistencies.',['DA','PM']],['Address early-stage issues.',['DA','PM']]],
+  have:['Production-ready ARC data pipelines','Monitoring dashboards','Hypercare support documentation'],
+  df:[['Lock down access','Role-based access, MFA, access audit logs and periodic access reviews, because ARC holds sensitive healthcare data.',DAPB]],
+  res:['uat','pm']}
+];
+
+/* ---------- Arc DE delivery content (Arc DE playbook; all DE modules) ---------- */
+const deBl=[
+ {ph:'define',k:'Arc DE setup',name:'Set up the team and the Jira project',
+  goal:'Everyone on an Arc DE engagement works from GitHub and Jira. Get access sorted before the work starts.',
+  todo:[
+   ['Every team member sets up GitHub: real-name display, @beghou.com as primary email, MFA on.',['PM','DA']],
+   ['Request access to the Beghou GitHub Enterprise organization from the help desk.',['PM','DA'],['helpdesk']],
+   ['Create the Jira project: Scrum for sprint work, Kanban for ongoing support. Name it client + engagement, e.g. "Acme — Arc DE Warehouse".',['PM'],['patrick','nadia']],
+   ['Request the templatized Arc DE warehouse Jira task list and import it.',['PM'],['mike'],'dw'],
+   ['Engineers link their Databricks workspace to GitHub.',['DA']]
+  ],
+  have:['GitHub Enterprise access for the whole team','Jira project created'],
+  df:[],res:['dePB','deKick','ghGov']},
+ {ph:'design',k:'Arc DE standards',name:'Configure the board and agree the standards',
+  goal:'Set up the Scrum board and the design rules before the first sprint.',
+  todo:[
+   ['Create epics for large bodies of work, e.g. Raw Data Ingestion, MDM Build, Reporting Layer.',['PM']],
+   ['Write user stories with testable acceptance criteria and story points.',['PM','DA']],
+   ['Agree a Definition of Done and a prioritization method (e.g. MoSCoW).',['PM','Client']],
+   ['Review layered warehouse design (raw / master / integrated), naming and transformation rules.',['DA']]
+  ],
+  have:['Scrum board with epics and estimated stories','Agreed Definition of Done'],
+  df:[],res:['ghDoc','ghGov']},
+ {ph:'develop',k:'Arc DE delivery',name:'Run sprints and the Git workflow',
+  goal:'Work in 2-week or month-long sprints, with every change going through a pull request.',
+  todo:[
+   ['Run sprint planning, standups, sprint review and a retrospective each sprint.',['PM','DA']],
+   ['Name branches feature/dev_{initials}_{task}; open a PR for every change with at least one reviewer.',['DA']],
+   ['Put the Jira issue key in branch names, PR titles and commit messages.',['DA']],
+   ['Update Jira status as part of the daily Git workflow, not in a batch at sprint end.',['DA','PM']]
+  ],
+  gate:['Definition of Done','Code merged to main via PR, QC checks pass, documentation updated, and the affected user has reviewed and signed off.'],
+  have:['Working increment each sprint','Jira and GitHub cross-linked'],
+  df:[],res:['ghApp','ghSk']},
+ {ph:'launch',k:'Arc DE close-out',name:'Close sprints and hand over',
+  goal:'Finish cleanly and capture what to change next time.',
+  todo:[
+   ['Complete the final sprint and move unfinished issues to the backlog or a new sprint.',['PM']],
+   ['Hold the sprint review with stakeholders and an internal retrospective.',['PM','DA','Client']],
+   ['Request the production launch through Arc DE launch support.',['PM'],['launchDE']]
+  ],
+  have:['Signed-off final increment','Retrospective actions'],
+  df:[],res:['deUat','uat','pm']}
+];
+
+/* ---------- checklists ---------- */
+const CL={
+ studio:{t:'Arc Studio PM checklist',key:'arc-guide-checklist',groups:[
+  ['Documentation',['Module demo completed','Product Delivery consulted','BRD approved (scope, assumptions, exclusions)','Custom-view mockups approved (if needed)','Schema updates and view mappings reviewed','DevOps tickets logged']],
+  ['Planning',['Arc Portal team coordinated','SSO setup kicked off','Weekly build check-in scheduled','50%, 75%, 90% milestone dates scheduled','90% preview communicated to client','Internal testing window protected','UAT period scheduled with client','Phase 2 build + launch scheduled']]]},
+ da:{t:'Data Aggregation readiness',key:'arc-guide-cl-da',groups:[
+  ['Program & timeline',['PDUFA date confirmed; launch readiness planned backwards from it','Milestones defined: Design, Build, UAT, Go-Live, Hypercare','Code freeze, data readiness and UAT entry/exit criteria set']],
+  ['Governance',['Governance structure defined (SteerCo, PMO, working teams)','Status cadence set: weekly status, standups where needed, executive updates','RAID log in place','Change management process defined (scope, FIA updates, enhancements)']],
+  ['Dependencies & partners',['Handoffs defined: Data Agg → CDW → Reporting','Data SLAs, refresh cadence and delivery timelines agreed','Data partner landscape finalized (SPs, HUB, copay)','Data contracts, BAAs and connectivity (SFTP/API) confirmed','Onboarding sequence and timeline per partner defined']],
+  ['Data model & privacy',['End-to-end data model finalized (Hi-Sec → CDW → Reporting)','Status and sub-status mappings confirmed across sources','Tokenization approach defined (Datavant or equivalent)','Matching rules set (deterministic + fuzzy) with match-rate targets','Expert Determination scope and timeline confirmed','PHI vs de-identified data boundaries agreed']],
+  ['Quality & testing',['DQ rules defined for Patient, HCP and Payer fields','Error handling and quarantine process set','UAT plan and timelines agreed across teams','Mock datasets cover key patient journeys']]]},
+ de:{t:'Arc DE setup',key:'arc-guide-cl-de',groups:[
+  ['Team',['Everyone has GitHub with real name, @beghou.com primary email and MFA','Everyone is in the Beghou GitHub Enterprise organization','Engineers have Databricks linked to GitHub']],
+  ['Jira',['Jira project created (Scrum or Kanban)','Epics, story points and Definition of Done agreed','Jira–GitHub conventions agreed: issue key in branch, PR title and commits']]]}
+};
+
+/* ---------- contacts tables ---------- */
+const ctStudio=[
+ ['Project manager (you)','Scope, approvals, client communication, risk and escalation, the project plan, internal sign-off before commitment, data/dev coordination, go-live readiness.','—'],
+ ['Data analysts','Source-to-shell mapping, table and column updates, sample data (User, UserTerritory, Territory), validating calculations and front-end behavior.','Consulting Core L1/L2'],
+ ['Module SME / demo','Demos the standard module and explains how the shell is meant to work.',['boaz']],
+ ['Product Delivery Lead','Shell guidance, feasibility review of custom features, data architecture and mockups. Confirms the approach before commitment.',['taylor','mai']],
+ ['Configuration developers','Build approved configuration and custom views, update tickets, raise questions early.','—'],
+ ['Arc Portal team','Portal setup: User/Territory ingestion and standard homepage tiles.',['siva']],
+ ['QA team','System testing during the build, testing of custom features, test scripts drafted from the BRD.',['udaya']],
+ ['SSO','Gives the client\'s IT contact the SSO setup steps.',['chris']],
+ ['Production launch','Schedules the copy of staging to production. Request at least 1 week ahead, 3 days at the latest.',['launch']],
+ ['Client sponsor','Confirms priorities. Approves requirements, mockups, UAT and launch readiness.','Client side']
+];
+const ctDE=[
+ ['GitHub access','Adds you to the Beghou GitHub Enterprise organization.',['helpdesk']],
+ ['Jira project setup and admin','Project provisioning, permissions and advanced Jira features.',['patrick','nadia']],
+ ['Warehouse Jira template','The templatized Jira task list for Arc DE warehouse builds.',['mike'],'dw'],
+ ['Production launch','Arc DE launch requests, separate from Arc Studio.',['launchDE']]
+];
+const ctDA=[
+ ['Program sponsor','Manufacturer','Strategic oversight and funding'],['Program lead','Manufacturer','Business priorities and KPI definition'],
+ ['ARC delivery lead','Beghou','End-to-end platform implementation'],['Data architect','Beghou','Data model design and architecture'],
+ ['Data engineering team','Beghou','Ingestion pipelines and transformations'],['Reporting lead','Beghou / Manufacturer','Dashboard and reporting design'],
+ ['HUB data lead','HUB vendor','HUB data delivery and validation'],['Specialty pharmacy data leads','SP vendors','Pharmacy data feeds and validation'],
+ ['Security & compliance','Manufacturer / Beghou','HIPAA and privacy compliance']
+];
+
+const rules=[
+ ['Start with the shell','Use standard capabilities and recommended patterns before you add customization.'],
+ ['Validate before committing','Product Delivery reviews feasibility before anything is promised to the client.'],
+ ['Approve before building','Configuration waits for an approved BRD. Piecemeal requirements can double or triple the effort.'],
+ ['Keep one shared baseline','The BRD, data architecture file and DevOps tickets must say the same thing.'],
+ ['Track to 50 / 75 / 90%','Schedule the checkpoints backwards from launch and put them on the team timeline.'],
+ ['Phase it when time is tight','Core features ship first. Complex custom views and custom Portal tiles move to Phase 2.']
+];
+const prep=[['Client intake summary','PM','—','Before solution review'],['Product demo notes','Module SME','—','After the demo'],['BRD','PM / client team','Product Delivery, client','Before build'],['Data architecture file','Data analysts','Product Delivery, PM','Before build'],['DevOps backlog','Consulting + data team','PM as needed','Kickoff and during build'],['Test scripts','Consulting team','PM as needed','Before UAT'],['UAT closure','PM, consulting team','Client','Before go-live'],['Post-launch notes / roadmap','PM','—','After launch']];
+const tf=[['Title','Module, view and requested action','Yes'],['Requirement reference','BRD ID and mockup reference','Yes'],['Functional description','Behavior, calculations, filters, interactions, states','Yes'],['Data dependency','Tables, fields, transformations, refresh, sample data','Yes'],['Priority / release','Target release and sequence (Iteration dropdown)','Yes'],['Acceptance criteria','Clear, testable completion conditions','Before internal testing'],['Dependencies','Related tickets, data, approvals, environments','If applicable'],['Attachments','Approved mockups, mappings, examples','Whenever possible']];
+const gl=[['Arc module','A software tool for one commercial analytics need, such as Targeting, Account Planning or an IC Dashboard.'],['Shell module','The reusable standard starting point: a set data model with configured front-end views. This is what we recommend to the client.'],['BRD','The approved business requirements document and the delivery baseline. The shell comes with a BRD describing its out-of-the-box functionality.'],['Mockup','A visual draft used to agree on a customized view before it is built.'],['DevOps ticket','A tracked unit of build work. This is how the consulting and data teams hand requirements to developers.'],['UAT','User Acceptance Testing: the client confirms the solution meets the approved requirements.']];
+const ROLES=[['all','Everyone'],['PM','Project manager'],['DA','Data / engineering'],['DEV','Developer / reporting'],['PD','Product Delivery'],['QA','QA'],['Client','Client'],['Vendor','Data vendor']];
+
+/* ---------- products: Arc Studio and Arc Data Excellence are never shown together ---------- */
+const PRODUCTS={studio:{n:'Arc Studio',short:'Arc Studio'},de:{n:'Arc Data Excellence',short:'Arc DE'}};
+const other=p=>p==='studio'?'de':'studio';
+const VIEWS=[['tasks','Tasks'],['timeline','Timeline'],['checklists','Checklists'],['contacts','Contacts'],['reference','Reference']];
+const SRC={
+ studio:[['ARC Implementation Guide – PM',SP+'/sites/ProductSolutions/Shared%20Documents/ARC%20Implementation%20Guide%20-%20PM.docx',' (Arc-SOP-001 v1.1): Arc Studio tasks'],
+  ['Project Playbook list',SP+'/sites/ProductSolutions/Lists/Project%20Playbook/AllItems.aspx',': templates and tools'],
+  ['','','Module list: HubSpot line-item SKUs']],
+ de:[['ARC Data Agg Project Playbook',SP+'/sites/DataAggregation/Shared%20Documents/Onboarding/ARC%20Data%20Agg%20Project%20Playbook.pptx',' (Mar 2026): Data Aggregation tasks'],
+  ['Arc DE Project Playbook',SP+'/sites/ProductSolutions/Shared%20Documents/Reference%20Documentation/Documentation/Arc%20DE%20Project%20Playbook.docx',' (v1.0, May 2026): Arc DE delivery tasks'],
+  ['Project Playbook list',SP+'/sites/ProductSolutions/Lists/Project%20Playbook/AllItems.aspx',': templates and tools'],
+  ['','','Module list: Arc product team']]
+};
+const DRAFT={studio:'Framework preview. Built from Arc-SOP-001 v1.1 (draft) and the Project Playbook list. Not yet approved.',
+ de:'Framework preview. Built from the Arc DE and Data Agg playbooks and the Project Playbook list. Not yet approved.'};
+
+/* ---------- state ---------- */
+const saved=store.get('arc-guide-sel',null)||{};
+/* new shape {studio:[],de:[],p,tr,asked}; the old shape {m:[],p} is split by module type */
+const keep=(a,t)=>new Set((Array.isArray(a)?a:[]).filter(id=>typeof id==='string'&&byId[id]&&byId[id].t===t));
+const picks={studio:keep(saved.studio||saved.m,'studio'),de:keep(saved.de||saved.m,'de')};
+let product=store.get('arc-guide-product-line',null);if(product!=='studio'&&product!=='de')product=null;
+let phase=PH.some(p=>p.id===saved.p)?saved.p:'define';
+let trk=saved.tr==='de'?'de':'da';
+const asked={studio:!!(saved.asked&&saved.asked.studio),de:!!(saved.asked&&saved.asked.de)};
+let role='all',view='tasks';
+const save=()=>store.set('arc-guide-sel',{studio:[...picks.studio],de:[...picks.de],p:phase,tr:trk,asked});
+const mods=()=>product?MODS.filter(m=>m.t===product&&picks[product].has(m.id)):[];
+const tracks=()=>{const m=mods(),d=product==='de',has=id=>d&&picks.de.has(id);return{studio:d?[]:m,de:d?m:[],da:has('da'),mdm:has('mdm'),dw:has('dw')}};
+
+
+/* ---------- shared renderers ---------- */
+const resHtml=list=>list.map(r=>`<li><a href="${esc(r[2])}" target="_blank" rel="noopener"><span><b>${esc(r[0])}</b><small>${esc(r[1])}</small></span><em>${esc(r[3])}</em></a></li>`).join('');
+const first=k=>people[k].first||people[k].n.split(' ')[0];
+const mailBtns=keys=>keys&&keys.length?`<div class="acts">${keys.map(k=>`<button class="mbtn" type="button" data-p="${k}">${MAIL_ICON}Email ${esc(people[k].btn||first(k))}</button>`).join('')}</div>`:'';
+const RL={PM:'PM',DA:'Data',DEV:'Dev',PD:'Prod. Delivery',QA:'QA',Client:'Client',Vendor:'Vendor'};
+const rl=c=>`<span class="r r-${c}">${RL[c]}</span>`;
+const simpleTable=(id,rows)=>{const t=$(id),h=[...t.tHead.rows[0].cells].map(c=>c.textContent);t.tBodies[0].innerHTML=rows.map(r=>`<tr>${r.map((c,i)=>`<td data-l="${esc(h[i])}">${esc(c)}</td>`).join('')}</tr>`).join('')};
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+const taskOn=(t,T)=>!t[3]||(t[3]==='dw'&&T.dw);
+
+function block(b,T){
+ const avail=b.todo.filter(t=>taskOn(t,T)),items=avail.filter(t=>role==='all'||t[1].includes(role));
+ const todo=items.length?items.map(t=>`<li><span>${esc(t[0])}${t[3]==='dw'?'<span class="only">Data Warehouse</span>':''}${mailBtns(t[2])}</span><span class="who">${t[1].map(rl).join('')}</span></li>`).join('')
+  :`<li class="empty">No tasks for this role here.</li>`;
+ const cnt=role==='all'?plural(avail.length,'task'):`${items.length} of ${plural(avail.length,'task')}`;
+ const gate=b.gate?`<div class="cp"><div class="lbl">The gate</div><div class="cph"><i aria-hidden="true"></i><span>${esc(b.gate[0])}</span></div><p>${esc(b.gate[1])}</p></div>`:'';
+ const have=b.have&&b.have.length?`<div class="card"><div class="h4">${esc(b.outLabel||'What you should have at the end')}</div><ul class="have">${b.have.map(h=>`<li>${esc(h)}</li>`).join('')}</ul></div>`:'';
+ const res=b.res&&b.res.length?`<div class="reslist"><div class="h4">Templates and tools</div><ul class="res">${resHtml(b.res.map(k=>R[k]))}</ul></div>`:'';
+ /* secondary detail is folded: each note opens on demand */
+ const notes=b.df&&b.df.length?`<div class="notes"><div class="h4">Good to know</div>${b.df.map(d=>`<details class="nt"><summary>${esc(d[0])}</summary><div><p>${esc(d[1])}</p>${d[2]?`<span class="src">${esc(d[2])}</span>`:''}${mailBtns(d[3])}</div></details>`).join('')}</div>`:'';
+ return `<div class="block"><div class="bk">${esc(b.k)}</div><h3>${esc(b.name)}</h3>${b.goal?`<p class="goal">${esc(b.goal)}</p>`:''}
+  <div class="grid"><div><div class="h4row"><div class="h4">What to do</div><span class="cnt">${cnt}</span></div><ul class="todo">${todo}</ul>${notes}</div><aside>${gate}${have}${res}</aside></div></div>`;
+}
+
+const names=list=>list.map(m=>m.n).join(', ');
+/* the tracks that apply to the current selection and phase */
+function trackList(T){
+ const out=[];
+ if(T.studio.length)out.push({id:'studio',k:'Arc Studio',short:'Arc Studio',title:names(T.studio),small:'These modules follow the same Implementation Guide steps. Module-specific tasks aren\'t written yet.',blocks:studio.filter(b=>b.ph===phase)});
+ if(T.da)out.push({id:'da',k:'Arc DE',short:'Data Aggregation',title:'Data Aggregation',small:'Build phases from the ARC Data Agg Project Playbook.',blocks:daPh.filter(b=>b.ph===phase).map(b=>({...b,k:`Data Agg phase ${b.n} of 7 · ${b.w[0]}–${b.w[1]} weeks`,outLabel:'Phase outputs'}))});
+ if(T.de.length){const gaps=[T.mdm?'MDM':'',T.dw?'Data Warehouse':''].filter(Boolean);
+  out.push({id:'de',k:'Arc DE',short:'Arc DE delivery',title:names(T.de),small:'How every Arc DE engagement runs, from the Arc DE Project Playbook.',blocks:deBl.filter(b=>b.ph===phase),
+   gap:gaps.length?`${gaps.join(' and ')}-specific phase tasks aren't written yet. Use the Arc DE playbook and arc-data-documentation until they are.`:''})}
+ return out;
+}
+const taskCount=(tr,T,r)=>tr.blocks.reduce((n,b)=>n+b.todo.filter(t=>taskOn(t,T)&&(r==='all'||t[1].includes(r))).length,0);
+
+/* ---------- header, tiles, tasks ---------- */
+const PICK_BTN='<button class="xbtn" type="button" data-pick>Choose modules</button>';
+function renderHead(){
+ const m=mods();
+ $('pName').textContent=`${PRODUCTS[product].n} implementation guide`;
+ $('swap').textContent=`Switch to ${PRODUCTS[other(product)].short}`;
+ $('tabs').innerHTML=VIEWS.map(v=>`<button type="button" data-v="${v[0]}"${v[0]===view?' aria-current="page"':''}>${esc(v[1])}</button>`).join('');
+ $('modSum').textContent=m.length?(m.length>4?`${names(m.slice(0,3))} and ${m.length-3} more`:names(m)):'No modules chosen yet';
+ $('modBtn').textContent=m.length?'Change modules':'Choose modules';
+ VIEWS.forEach(v=>{$(v[0]).hidden=v[0]!==view});
+ $('srcList').innerHTML=SRC[product].map(s=>`<li>${s[0]?`<a href="${esc(s[1])}">${esc(s[0])}</a>`:''}${esc(s[2])}</li>`).join('');
+ $('draftNote').textContent=DRAFT[product];
+}
+function renderRail(){
+ const T=tracks(),i=PH.findIndex(p=>p.id===phase),s=product==='studio';
+ $('rail').innerHTML=PH.map((p,j)=>{
+  const parts=s?'':[T.da?`<span class="tl tl-da"><span class="vh">Data Aggregation: </span>${esc(p.da)}</span>`:'',T.de.length?`<span class="tl tl-de"><span class="vh">Arc DE delivery: </span>${esc(p.de)}</span>`:''].join('');
+  const st=s&&T.studio.length?`<span class="tl">${esc(p.studio)}</span><span class="gt"><i class="dia" aria-hidden="true"></i><span class="vh">Gate: </span>${esc(p.gate)}</span>`:'';
+  return `<button class="node" role="tab" id="t${j}" aria-selected="${j===i}" aria-controls="results" tabindex="${j===i?0:-1}" type="button" data-p="${p.id}"><span class="nk">Phase ${j+1}</span><span class="nm">${esc(p.n)}</span><span class="ds">${esc(p.d)}</span><span class="tk">${parts}${st}</span></button>`}).join('');
+ $('railkey').hidden=!(s&&T.studio.length);
+}
+function renderResults(){
+ const T=tracks(),P=PH.find(p=>p.id===phase),i=PH.indexOf(P),all=trackList(T),both=all.length>1;
+ /* Arc DE with Data Aggregation has two tracks; show one at a time */
+ const tr=both?all.find(t=>t.id===trk):all[0];
+ const gap=(all.find(t=>t.gap)||{}).gap||'';
+ const n=tr?taskCount(tr,T,role):0;
+ $('rKick').textContent=`Phase ${i+1} of 4`+(tr?`, ${plural(n,'task')}${role==='all'?'':' for this role'}`:'');
+ $('rTitle').textContent=P.n;
+ $('rSum').textContent=`${P.d}.`;
+ $('rNote').textContent=tr?tr.small:'';$('rNote').hidden=!tr;
+ $('trkFld').hidden=!both;
+ $('trk').innerHTML=both?all.map(t=>`<button type="button" data-t="${t.id}" aria-pressed="${t.id===trk}">${esc(t.short)}</button>`).join(''):'';
+ $('roleFld').hidden=!tr;
+ $('roles').innerHTML=tr?ROLES.map(r=>`<option value="${r[0]}"${r[0]===role?' selected':''}>${esc(r[1])} (${taskCount(tr,T,r[0])})</option>`).join(''):'';
+ $('startNote').hidden=!(product==='studio'&&phase==='define'&&tr);
+ $('tracks').innerHTML=tr?tr.blocks.map(b=>block(b,T)).join('')+(gap?`<p class="gap">${esc(gap)}</p>`:'')
+  :`<div class="emptystate"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7" width="30" height="26" rx="5"/><path d="M12 16l3 3 5-6M24 17h5M12 26h17"/></svg><p>Choose the modules you're delivering to see the tasks for each phase.</p>${PICK_BTN}</div>`;
+ $('pager').hidden=!tr;
+ $('prev').disabled=i===0;$('next').disabled=i===3;
+ $('prev').textContent=i>0?`Previous: ${PH[i-1].n}`:'Previous phase';
+ $('next').textContent=i<3?`Next: ${PH[i+1].n}`:'Next phase';
+}
+function renderReference(){
+ const T=tracks(),s=product==='studio',m=mods();
+ $('refTitle').textContent=`${PRODUCTS[product].short} reference`;
+ $('refTables').hidden=!s;
+ const folders=m.length?`<h3 class="rsec">Module folders</h3><div class="modstrip">${m.map(x=>x.f?x.f.map(f=>`<a href="${esc(MR+encodeURIComponent(f))}" target="_blank" rel="noopener">${esc(x.n)}${x.f.length>1?': '+esc(f):''} folder</a>`).join(''):`<span>${esc(x.n)}: no module folder yet</span>`).join('')}</div>`:'';
+ const keys=[T.da?'daPB':'','dePB','deKick','deUat','ghGov','ghDoc','ghApp','ghSk'].filter(Boolean);
+ $('refBody').innerHTML=(s?`<h3 class="rsec">Six rules for every Arc module delivery</h3><div class="rules">${rules.map(r=>`<div><b>${esc(r[0])}</b><span>${esc(r[1])}</span></div>`).join('')}</div>`
+  :`<h3 class="rsec">Playbooks and repositories</h3><ul class="res reswide">${resHtml(keys.map(k=>R[k]))}</ul>`)+folders;
+}
+function renderTimelineText(){
+ $('tlSub').textContent=product==='studio'?'Enter your client and target go-live. The dates are worked backwards from it using the guide\'s minimum durations.'
+  :'Enter your client and target go-live. Data Aggregation is planned backwards through the seven build phases in its playbook.';
+ const has=mods().length>0;
+ const T=tracks();$('planEmpty').hidden=has;$('xGanttRow').hidden=!(T.studio.length||T.da);$('xCheckRow').hidden=!has;
+}
+function renderAll(){
+ $('welcome').hidden=!!product;$('app').hidden=!product;
+ if(!product)return;
+ renderHead();renderRail();renderResults();plan();renderTimelineText();renderChecklists();renderContacts();renderReference();
+}
+
+/* ---------- contacts ---------- */
+const pcell=keys=>keys.map(k=>`<div class="pc"><b>${esc(people[k].n)}</b><small>${esc(people[k].e||NOADDR)}</small><button class="mbtn" type="button" data-p="${k}">${MAIL_ICON}Email template</button></div>`).join('');
+function ctTable(title,rows,T){
+ const body=rows.filter(r=>!r[3]||(r[3]==='dw'&&T.dw)).map(r=>`<tr><td data-l="Role">${esc(r[0])}</td><td data-l="Owns">${esc(r[1])}</td><td data-l="Contact">${Array.isArray(r[2])?pcell(r[2]):esc(r[2])}</td></tr>`).join('');
+ return `${title?`<h3 class="ctitle">${esc(title)}</h3>`:''}<div class="tw tcard"${title?'':' style="margin-top:24px"'}><table class="stack ctab"><thead><tr><th>Role</th><th>Owns</th><th>Contact</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function renderContacts(){
+ const T=tracks();let h;
+ if(product==='studio')h=ctTable('',ctStudio,T);
+ else{h=ctTable('Arc DE delivery',ctDE,T);
+  if(T.da)h+=`<h3 class="ctitle">Data Aggregation team</h3><p class="sub sm" style="margin-top:6px">Roles from the Data Agg playbook; names are set per engagement.</p><div class="tw tcard"><table class="stack ctab"><thead><tr><th>Role</th><th>Organization</th><th>Responsibility</th></tr></thead><tbody>${ctDA.map(r=>`<tr><td data-l="Role">${esc(r[0])}</td><td data-l="Organization">${esc(r[1])}</td><td data-l="Responsibility">${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>`}
+ $('ctwrap').innerHTML=h;
+}
+
+/* ---------- checklists ---------- */
+const clVisible=()=>{const T=tracks();return[T.studio.length?'studio':'',T.da?'da':'',T.de.length?'de':''].filter(Boolean)};
+function clItems(id){let k=0;const out=[];CL[id].groups.forEach(g=>g[1].forEach(t=>out.push({id:id==='studio'?'c'+(k++):id+'-'+(k++),t,g:g[0]})));return out}
+function renderChecklists(){
+ const vis=clVisible();
+ $('clwrap').innerHTML=vis.length?vis.map(id=>{const c=CL[id],done=store.get(c.key,{})||{};let k=0;
+  return `<div class="clcard" data-cl="${id}"><div class="clh"><h3>${c.t}</h3><button class="reset" type="button" data-clr>Clear all</button></div><div class="prog"><b data-pct>0%</b><div class="pmid"><span data-cnt></span><div class="tr"><div class="fl" data-fill></div></div></div></div>
+  <div class="cl">${c.groups.map(g=>`<div><h4>${esc(g[0])}</h4><ul>${g[1].map(t=>{const iid=id==='studio'?'c'+(k++):id+'-'+(k++);return `<li><label><input type="checkbox" data-i="${iid}" ${done[iid]?'checked':''}><span>${esc(t)}</span></label></li>`}).join('')}</ul></div>`).join('')}</div></div>`}).join('')
+  :`<div class="emptystate" style="margin-top:24px"><p>Choose your modules to see the checklist.</p>${PICK_BTN}</div>`;
+ $('xCheck').disabled=!vis.length;
+ document.querySelectorAll('.clcard').forEach(prog);
+}
+function prog(card){const all=card.querySelectorAll('input'),n=card.querySelectorAll('input:checked').length,p=all.length?Math.round(n/all.length*100):0;card.querySelector('[data-pct]').textContent=p+'%';card.querySelector('[data-fill]').style.width=p+'%';const c=card.querySelector('[data-cnt]');if(c)c.textContent=`${n} of ${all.length} done`}
+$('clwrap').addEventListener('change',e=>{const card=e.target.closest('.clcard');if(!card)return;const c=CL[card.dataset.cl],done=store.get(c.key,{})||{};done[e.target.dataset.i]=e.target.checked;store.set(c.key,done);prog(card)});
+$('clwrap').addEventListener('click',e=>{if(!e.target.closest('[data-clr]'))return;const card=e.target.closest('.clcard');store.set(CL[card.dataset.cl].key,{});card.querySelectorAll('input').forEach(i=>i.checked=false);prog(card)});
+/* ---------- timeline planners ---------- */
+const D=(y,m,d)=>new Date(y,m,d);
+const add=(d,n)=>D(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const parse=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?D(+m[1],+m[2]-1,+m[3]):null};
+const fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const fmtS=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const fmtL=d=>d.toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'});
+const now=new Date();const today=D(now.getFullYear(),now.getMonth(),now.getDate());
+$('golive').value=iso(add(today,91));
+{const p=store.get('arc-guide-project',{})||{};if(p.client)$('client').value=p.client}
+let daMode='max';
+
+function computeStudio(){
+ const G=parse($('golive').value);if(!G)return null;
+ const bw=Math.max(6,+$('bw').value||6),rw=Math.max(1,+$('rw').value||2),ud=Math.max(3,+$('uw').value||7);
+ const uatEnd=add(G,-7),uatStart=add(uatEnd,-(ud-1)),itEnd=add(uatStart,-1),itStart=add(itEnd,-6);
+ const bEnd=add(itStart,-1),bStart=add(bEnd,-(bw*7-1)),rEnd=add(bStart,-1),rStart=add(rEnd,-(rw*7-1));
+ const len=(bEnd-bStart)/864e5,at=p=>add(bStart,Math.round(len*p));
+ const m90=at(.9),earliest=add(bEnd,-6);
+ const P={kind:'studio',title:'Arc Studio modules',G,bw,rStart,bStart,bEnd,itStart,itEnd,uatStart,uatEnd,m50:at(.5),m75:at(.75),m90,prev:m90>earliest?m90:earliest,req:add(G,-7),reqLast:add(G,-3),min:rStart,end:G};
+ P.span=(P.end-P.min)/864e5+1;
+ P.rows=[
+  ['Requirements + approval',`${fmt(rStart)} – ${fmt(rEnd)}`,rStart,rEnd,'req'],
+  ['Core build',`${fmt(bStart)} – ${fmt(bEnd)}`,bStart,bEnd,'build',[[P.m50,'50%'],[P.m75,'75%'],[P.m90,'90%']]],
+  ['Client preview',`${fmt(P.prev)} (≈90% complete)`,P.prev,P.prev,'ms'],
+  ['Internal testing',`${fmt(itStart)} – ${fmt(itEnd)}`,itStart,itEnd,'test'],
+  ['Client UAT',`${fmt(uatStart)} – ${fmt(uatEnd)}`,uatStart,uatEnd,'uat'],
+  ['Launch request',`by ${fmt(P.req)} (no later than ${fmt(P.reqLast)})`,P.req,P.reqLast,'launch'],
+  ['Go-live',fmt(G),G,G,'ms']];
+ P.subtitle=`Go-live ${fmtL(G)} · ${bw}-week core build`;
+ P.foot=`Checkpoints: 50% ${fmtS(P.m50)} · 75% ${fmtS(P.m75)} · 90% ${fmtS(P.m90)} · Launch request by ${fmtS(P.req)}`;
+ return P;
+}
+function computeDA(){
+ const G=parse($('golive').value);if(!G)return null;
+ const w=daPh.map(p=>p.w[daMode==='min'?0:1]);
+ const rows=[];let end=add(G,-1);
+ const pre=[];for(let i=5;i>=0;i--){const s=add(end,-(w[i]*7-1));pre.unshift([i,s,end]);end=add(s,-1)}
+ const kinds=['req','req','build','build','test','build'];
+ const SHORT=['Discovery','FIA development','Data ingestion','Transformation','Validation & testing','Consumption layer','Deployment & hypercare'];
+ pre.forEach(([i,s,e])=>rows.push([`${i+1}. ${SHORT[i]}`,`${fmt(s)} – ${fmt(e)}`,s,e,kinds[i]]));
+ rows.push(['Go-live',fmt(G),G,G,'ms']);
+ const hEnd=add(G,w[6]*7-1);rows.push([`7. ${SHORT[6]}`,`${fmt(G)} – ${fmt(hEnd)}`,G,hEnd,'launch']);
+ const total=w.reduce((a,b)=>a+b,0);
+ const P={kind:'da',title:'Data Aggregation',G,rows,min:pre[0][1],end:hEnd,subtitle:`Go-live ${fmtL(G)} · ${total} weeks end to end (${daMode==='min'?'shortest':'longest'} playbook durations)`,foot:`Phase durations from the ARC Data Agg Project Playbook (14–23 weeks in total).`};
+ P.span=(P.end-P.min)/864e5+1;P.rStart=P.min;
+ return P;
+}
+function drawGantt(el,P){
+ const pos=d=>((d-P.min)/864e5)/P.span*100;
+ const weeks=Math.ceil(P.span/7),stp=Math.max(1,Math.ceil(weeks/7)),gw=7*(weeks>26?stp:1)/P.span*100;
+ let ticks='';
+ for(let w=0;w*7<P.span;w+=stp){const p=w*7/P.span*100;if(p<=90)ticks+=`<span class="g-tick" style="left:${p}%">${esc(fmtS(add(P.min,w*7)))}</span>`}
+ const inRange=today>=P.min&&today<=P.end,now=inRange?`<span class="g-now" style="left:${pos(today)}%"></span>`:'';
+ if(inRange)ticks+=`<span class="g-today" style="left:${pos(today)}%">Today</span>`;
+ el.innerHTML=`<div style="--gw:${gw}%"><div class="g-row g-axis"><div class="g-lab"></div><div class="g-track">${ticks}</div></div>`+P.rows.map(r=>{
+  let mark;
+  if(r[4]==='ms'){const c=(pos(r[2])+pos(add(r[2],1)))/2;
+   mark=`<span class="g-ms" style="left:${c}%"></span><span class="g-msl" style="${c>60?`right:calc(${100-c}% + 12px)`:`left:calc(${c}% + 12px)`}">${esc(fmtS(r[2]))}</span>`}
+  else{const l=pos(r[2]),w=Math.max(pos(add(r[3],1))-l,1.2);
+   mark=`<span class="g-bar k-${r[4]}" style="left:${l}%;width:${w}%"></span>`+(r[5]||[]).map(p=>`<span class="g-cp" style="left:${pos(p[0])}%" title="${p[1]} checkpoint"><i>${p[1]}</i></span>`).join('')}
+  return `<div class="g-row"><div class="g-lab"><b>${esc(r[0])}</b><small>${esc(r[1])}</small></div><div class="g-track">${now}${mark}</div></div>`}).join('')+`</div>`
+  +`<div class="g-key">${P.kind==='studio'?'<span><i class="k-build"></i>Beghou team</span><span><i class="k-uat"></i>Client-owned</span>':'<span><i class="k-req"></i>Discovery and FIA</span><span><i class="k-build"></i>Build</span><span><i class="k-test"></i>Validation</span><span><i class="k-launch"></i>Deployment and hypercare</span>'}<span><i class="d"></i>Milestone</span></div>`;
+}
+const runway=(el,P)=>{el.innerHTML=P.rStart<today?`<div class="warnbox">This date leaves too little runway: work would have to start on ${esc(fmt(P.rStart))}, which has already passed. Move go-live later or split the release into phases.</div>`:''};
+function plans(){const T=tracks(),out=[];if(T.studio.length){const p=computeStudio();if(p)out.push(p)}if(T.da){const p=computeDA();if(p)out.push(p)}return out}
+const psum=(el,items)=>{el.innerHTML=items.map(t=>`<div><span>${esc(t[0])}</span><b>${esc(t[1])}</b></div>`).join('')};
+let tixText='';
+function plan(){
+ store.set('arc-guide-project',{client:$('client').value});
+ const T=tracks();
+ $('planStudio').hidden=!T.studio.length;$('planDA').hidden=!T.da;$('planNone').hidden=!(T.mdm||T.dw);
+ const G=parse($('golive').value);
+ if(T.studio.length){const P=computeStudio();
+  if(!P){$('ganttS').innerHTML='<p class="empty">Enter a go-live date.</p>';$('tix').innerHTML='';$('pwarnS').innerHTML='';$('psumS').innerHTML='';tixText=''}
+  else{runway($('pwarnS'),P);drawGantt($('ganttS'),P);
+   psum($('psumS'),[['Work starts',fmt(P.rStart)],['Core build',`${P.bw} weeks`],['Go-live',fmt(P.G)],['End to end',`${Math.round(P.span/7)} weeks`]]);
+   const tx=[['Milestone timeline',`${fmt(P.rStart)} – ${fmt(P.G)}`],['Build window',`${fmt(P.bStart)} – ${fmt(P.bEnd)}`],['Checkpoints',`50% ${fmt(P.m50)} · 75% ${fmt(P.m75)} · 90% ${fmt(P.m90)}`],['Preview site for client',fmt(P.prev)],['UAT period',`${fmt(P.uatStart)} – ${fmt(P.uatEnd)}`],['Production',fmt(P.G)]];
+   tixText=tx.map(t=>`${t[0]}: ${t[1]}`).join('\n');
+   $('tix').innerHTML=tx.map(t=>`<li><span>${esc(t[0])}:</span> <b>${esc(t[1])}</b></li>`).join('')}}
+ if(T.da){const P=computeDA();if(!P){$('ganttD').innerHTML='<p class="empty">Enter a go-live date.</p>';$('pwarnD').innerHTML='';$('psumD').innerHTML=''}else{runway($('pwarnD'),P);drawGantt($('ganttD'),P);
+  psum($('psumD'),[['Work starts',fmt(P.min)],['Go-live',fmt(P.G)],['Hypercare ends',fmt(P.end)],['End to end',`${Math.round(P.span/7)} weeks`]])}}
+ $('xGantt').disabled=!G||!(T.studio.length||T.da);
+ $('tixCopy').disabled=!tixText;$('tixSt').textContent='';
+}
+$('tixCopy').onclick=async()=>{try{await navigator.clipboard.writeText(tixText);$('tixSt').textContent='Dates copied. Paste them into the ticket.'}catch(e){$('tixSt').textContent='Copy didn\'t work here. Select the dates below and copy them yourself.'}};
+$('pfShared').addEventListener('input',plan);$('pfStudio').addEventListener('input',plan);
+$('pfShared').addEventListener('submit',e=>e.preventDefault());$('pfStudio').addEventListener('submit',e=>e.preventDefault());
+$('daMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;daMode=b.dataset.m;$('daMode').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));plan()});
+
+/* ---------- email templates ---------- */
+function ctx(){const P=product==='studio'?computeStudio():null,G=parse($('golive').value),m=mods(),c=$('client').value.trim();
+ return {client:c||'[client]',module:m.length?names(m):'[module]',golive:G?fmtL(G):'[go-live date]',
+  build:P?`${fmtS(P.bStart)} – ${fmtS(P.bEnd)}`:'[build window]',it:P?`${fmtS(P.itStart)} – ${fmtS(P.itEnd)}`:'[internal testing]',uat:P?`${fmtS(P.uatStart)} – ${fmtS(P.uatEnd)}`:'[UAT window]'}}
+
+const T_={
+ demo:(x,f)=>[`Demo request: Arc ${x.module} for ${x.client}`,`Hi ${f},\n\nI'm the PM for ${x.client}'s Arc ${x.module} implementation, and I'd like to set up a demo of the shell module with the client team.\n\nTarget users:\nBusiness need:\nDesired timing: go-live around ${x.golive}\n\nCould you share a few times that work over the next two weeks?\n\nThanks,`],
+ pd:(x,f)=>[`Product Delivery review: ${x.client} – Arc ${x.module} scope`,`Hi ${f},\n\nBefore we commit anything to ${x.client}, could you review the scope and shell fit for their Arc ${x.module} implementation? Target go-live is ${x.golive}.\n\nAttached:\n- Client intake summary\n- Demo notes\n- Draft scope timeline\n\nCould you classify each need as standard, configuration-only, minor customization or net-new development?\n\nPossible custom requests:\n\nThanks,`],
+ portal:(x,f)=>[`Arc Portal setup: ${x.client}`,`Hi ${f},\n\nWe're implementing Arc ${x.module} for ${x.client}, with go-live targeted for ${x.golive}. I'd like to start Portal setup:\n\n- User / Territory / UserTerritory ingestion for module access\n- Standard homepage tiles (custom tiles are planned for Phase 2)\n\nWhat do you need from us to get started?\n\nThanks,`],
+ qa:(x,f)=>[`QA support: ${x.client} – Arc ${x.module}`,`Hi ${f},\n\nWe're building Arc ${x.module} for ${x.client}.\n\nBuild window: ${x.build}\nInternal testing: ${x.it}\nClient UAT: ${x.uat}\n\nThese features go beyond the shell and need testing:\n-\n\nCould your team support system testing and help draft test scripts from the BRD (attached)?\n\nThanks,`],
+ sso:(x,f)=>[`SSO setup: ${x.client}`,`Hi ${f},\n\nI'd like to introduce you to ${x.client}'s IT contact so we can start SSO setup for their Arc ${x.module} implementation (go-live ${x.golive}).\n\nIT contact name and email:\nSSO provider:\n\nCould you send them the setup steps, and set up a call if one is needed?\n\nThanks,`],
+ launch:(x,f)=>[`Production launch request: ${x.client} – Arc ${x.module}`,`Hi ${f},\n\nPlease schedule the production launch (copy of staging to production) for ${x.client}'s Arc ${x.module} on ${x.golive}.\n\n- UAT approved by the client on:\n- Production data loaded and confirmed:\n- User access (including SSO) tested:\n\nThanks,`],
+ github:()=>[`GitHub Enterprise access request`,`Please add me to our Enterprise GitHub account. My GitHub username is \n\nThanks,`],
+ jira:(x,f)=>[`Jira project setup: ${x.client} – Arc DE`,`Hi ${f},\n\nCould you set up a Jira project for ${x.client}'s Arc DE engagement (${x.module})?\n\nProject name: ${x.client} — Arc DE\nType: Scrum / Kanban\nSprint length:\nTeam members to add:\n\nThanks,`],
+ dwtpl:(x,f)=>[`Arc DE warehouse Jira template: ${x.client}`,`Hi ${f},\n\nWe're starting an Arc DE data warehouse build for ${x.client}. Could you share the templatized warehouse Jira task list so I can import it into our project?\n\nJira project:\n\nThanks,`],
+ launchDE:(x,f)=>[`Production launch request: ${x.client} – Arc DE`,`Hi ${f},\n\nPlease schedule the production launch for ${x.client}'s Arc DE release (${x.module}) on ${x.golive}.\n\n- UAT approved by the client on:\n- Production data loaded and confirmed:\n- User access tested:\n\nThanks,`]
+};
+const DE_TPL=new Set(['github','jira','dwtpl','launchDE']);
+const dlg=$('mail');let mp=null;
+function links(){const e=people[mp].e||'',s=$('mSubj').value,b=$('mBody').value;
+ $('mOutlook').href=`https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(e)}&subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b)}`;
+ $('mMailto').href=`mailto:${e}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b)}`}
+function openMail(key){
+ mp=key;const p=people[key];const [s,b]=T_[p.tpl](ctx(DE_TPL.has(p.tpl)?'de':'studio'),first(key));
+ $('mTitle').textContent=`Email ${p.n}`;$('mRole').textContent=p.role;$('mTo').textContent=p.e||`${NOADDR}. Fill in the recipient in your email.`;
+ $('mCopyTo').hidden=!p.e;$('mSubj').value=s;$('mBody').value=b;$('mSt').textContent='Fill in the blank lines before you send. Nothing is sent from this page.';
+ links();try{dlg.showModal()}catch(e){dlg.setAttribute('open','')}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('.mbtn[data-p]');if(b)openMail(b.dataset.p)});
+$('mClose').onclick=()=>{try{dlg.close()}catch(e){dlg.removeAttribute('open')}};
+dlg.addEventListener('click',e=>{if(e.target===dlg)$('mClose').click()});
+$('mSubj').addEventListener('input',links);$('mBody').addEventListener('input',links);
+async function copy(text,ok){try{await navigator.clipboard.writeText(text);$('mSt').textContent=ok}catch(e){$('mSt').textContent='Copy didn\'t work here. Select the text and copy it yourself.'}}
+$('mCopy').onclick=()=>copy(`Subject: ${$('mSubj').value}\n\n${$('mBody').value}`,'Message copied. Paste it into a new email.');
+$('mCopyTo').onclick=()=>copy(people[mp].e,'Address copied.');
+
+/* ---------- file saving ---------- */
+let dlP=null;
+try{if(window.claude&&typeof window.claude.use==='function')dlP=window.claude.use('downloads')}catch(e){dlP=null}
+async function saveBlob(blob,name,st){
+ if(dlP){st.textContent='Preparing the download…';let dl=null;try{dl=await dlP}catch(e){dl=null}
+  if(!dl){st.textContent='Downloads aren\'t available in this view. Open the page in a browser to download.';return}
+  try{await dl.save({filename:name,data:blob});st.textContent=`Ready: ${name}`}
+  catch(e){const c=e&&e.code;st.textContent=(c==='declined'||c==='cancelled'||c==='dismissed')?'Download cancelled.':`The download didn't complete${e&&e.message?': '+e.message:''}.`}
+  return}
+ const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);st.textContent=`Downloaded ${name}`;
+}
+const safe=s=>s.replace(/[\\/:*?"<>|]+/g,'').trim();
+
+/* ---------- PowerPoint ---------- */
+const NAVY='020434',MUTE='5A6080',LINE='D9DEEF',PINK='E60F65',TEAL='3AACA9',BLUE='008FED',DBLUE='00288A',GREY='8A90AB',F='Arial';
+function deck(){const p=new PptxGenJS();p.layout='LAYOUT_WIDE';p.author='Beghou Consulting';p.company='Beghou Consulting';return p}
+function frame(p,s,title,subtitle,source){
+ s.background={color:'FFFFFF'};
+ s.addShape(p.ShapeType.rect,{x:0,y:0,w:13.333,h:0.12,fill:{color:NAVY},line:{color:NAVY,width:0}});
+ s.addText(title,{x:0.5,y:0.36,w:9.6,h:0.6,fontFace:F,fontSize:26,bold:true,color:NAVY,margin:0,valign:'middle'});
+ s.addText(subtitle,{x:0.5,y:0.98,w:9.6,h:0.34,fontFace:F,fontSize:13,color:MUTE,margin:0});
+ s.addShape(p.ShapeType.rect,{x:0.5,y:1.42,w:0.6,h:0.05,fill:{color:PINK},line:{color:PINK,width:0}});
+ s.addText(`Source: ${source}. Exported ${fmtL(today)}.`,{x:0.5,y:7.02,w:12.3,h:0.28,fontFace:F,fontSize:9,color:MUTE,margin:0});
+}
+function ganttSlide(p,P,client){
+ const s=p.addSlide();
+ frame(p,s,`${P.title} timeline${client?': '+client:''}`,P.subtitle,P.kind==='studio'?'Arc Implementation Guide (Arc-SOP-001 v1.1, draft)':'ARC Data Agg Project Playbook (Mar 2026)');
+ const X0=3.9,W=8.9,top=1.95,n=P.rows.length,rowH=Math.min(0.6,4.3/n),H=n*rowH;
+ const X=d=>X0+((d-P.min)/864e5)/P.span*W;
+ const weeks=Math.ceil(P.span/7),stp=Math.max(1,Math.ceil(weeks/8));
+ for(let w=0;w*7<P.span;w+=stp){const d=add(P.min,w*7),x=X(d);
+  s.addShape(p.ShapeType.line,{x,y:top,w:0,h:H,line:{color:LINE,width:0.75}});
+  if(x<X0+W-0.5)s.addText(fmtS(d),{x:x+0.04,y:top-0.32,w:1,h:0.26,fontFace:F,fontSize:10,bold:true,color:MUTE,margin:0})}
+ const col={req:DBLUE,build:BLUE,test:TEAL,launch:GREY};
+ P.rows.forEach((r,i)=>{
+  const y=top+i*rowH,cy=y+rowH/2;
+  s.addShape(p.ShapeType.line,{x:0.5,y,w:X0+W-0.5,h:0,line:{color:LINE,width:0.75}});
+  s.addText([{text:r[0],options:{bold:true,fontSize:11.5,color:NAVY,breakLine:true}},{text:r[1],options:{fontSize:9,color:MUTE}}],{x:0.5,y:y+0.02,w:X0-0.6,h:rowH-0.04,fontFace:F,valign:'middle',margin:0});
+  if(r[4]==='ms'){const cx=(X(r[2])+X(add(r[2],1)))/2;
+   s.addShape(p.ShapeType.diamond,{x:cx-0.12,y:cy-0.12,w:0.24,h:0.24,fill:{color:PINK},line:{color:PINK,width:0}});
+   const right=cx>X0+W*0.7;s.addText(fmtS(r[2]),{x:right?cx-1.32:cx+0.18,y:cy-0.14,w:1.14,h:0.28,fontFace:F,fontSize:11,bold:true,color:NAVY,align:right?'right':'left',margin:0});return}
+  const bx=X(r[2]),bw=Math.max(X(add(r[3],1))-bx,0.08),by=cy-0.12;
+  if(r[4]==='uat')s.addShape(p.ShapeType.roundRect,{x:bx,y:by,w:bw,h:0.24,rectRadius:0.04,fill:{color:'FFFFFF'},line:{color:NAVY,width:1.5}});
+  else s.addShape(p.ShapeType.roundRect,{x:bx,y:by,w:bw,h:0.24,rectRadius:0.04,fill:{color:col[r[4]]},line:{color:col[r[4]],width:0}});
+  (r[5]||[]).forEach(c=>{const x=X(c[0]);s.addShape(p.ShapeType.rect,{x:x-0.01,y:by,w:0.02,h:0.24,fill:{color:'FFFFFF'},line:{color:'FFFFFF',width:0}});
+   s.addText(c[1],{x:x-0.3,y:by-0.2,w:0.6,h:0.18,fontFace:F,fontSize:8,bold:true,color:MUTE,align:'center',margin:0})});
+ });
+ s.addShape(p.ShapeType.line,{x:0.5,y:top+H,w:X0+W-0.5,h:0,line:{color:LINE,width:0.75}});
+ if(today>=P.min&&today<=P.end){const x=X(today);s.addShape(p.ShapeType.line,{x,y:top-0.05,w:0,h:H+0.05,line:{color:PINK,width:1.25,dashType:'dash'}});
+  s.addText('Today',{x:x+0.04,y:top+H+0.04,w:0.8,h:0.22,fontFace:F,fontSize:9,bold:true,color:PINK,margin:0})}
+ const ly=6.5;let lx=0.5;
+ const key=P.kind==='studio'?[['Beghou team',BLUE,0],['Client-owned','FFFFFF',1],['Milestone',PINK,2]]:[['Discovery and FIA',DBLUE,0],['Build',BLUE,0],['Validation',TEAL,0],['Deployment',GREY,0],['Milestone',PINK,2]];
+ key.forEach(l=>{
+  if(l[2]===2)s.addShape(p.ShapeType.diamond,{x:lx,y:ly+0.02,w:0.18,h:0.18,fill:{color:PINK},line:{color:PINK,width:0}});
+  else s.addShape(p.ShapeType.roundRect,{x:lx,y:ly+0.04,w:0.36,h:0.14,rectRadius:0.03,fill:{color:l[1]},line:{color:l[2]?NAVY:l[1],width:l[2]?1.25:0}});
+  s.addText(l[0],{x:lx+(l[2]===2?0.26:0.44),y:ly-0.02,w:1.5,h:0.26,fontFace:F,fontSize:10,color:MUTE,margin:0});lx+=P.kind==='studio'?2.1:1.7});
+ if(P.kind==='studio')s.addText(P.foot,{x:6.7,y:ly-0.02,w:6.1,h:0.26,fontFace:F,fontSize:10,color:MUTE,align:'right',margin:0});
+}
+async function ganttPptx(){
+ const list=plans();if(!list.length)return null;const client=$('client').value.trim();
+ const p=deck();list.forEach(P=>ganttSlide(p,P,client));
+ return {blob:await p.write({outputType:'blob'}),name:safe(`Arc timeline${client?' - '+client:''} - ${iso(list[0].G)}`)+'.pptx'};
+}
+function checklistSlides(p,id,client){
+ const c=CL[id],done=store.get(c.key,{})||{},items=clItems(id);
+ const nDone=items.filter(i=>done[i.id]).length,pct=Math.round(nDone/items.length*100);
+ const lh=id==='studio'?0.4:0.3,cap=Math.floor((6.85-2.1)/lh);
+ /* pack whole groups into columns; split a group only if it can't fit a column on its own */
+ const cols=[[]];
+ c.groups.forEach(g=>{
+  let rest=items.filter(i=>i.g===g[0]).map(i=>({t:i.t,on:!!done[i.id]})),head=g[0];
+  while(rest.length){
+   let cur=cols[cols.length-1];
+   if(cur.length&&cur.length+1+rest.length>cap){cols.push([]);cur=cols[cols.length-1]}
+   const room=cap-cur.length-1;
+   cur.push({h:head});cur.push(...rest.slice(0,room));rest=rest.slice(room);head=g[0]+' (cont.)';
+   if(rest.length)cols.push([]);
+  }
+ });
+ for(let si=0;si<cols.length;si+=2){
+  const s=p.addSlide();
+  frame(p,s,`${c.t}${client?': '+client:''}`,`${nDone} of ${items.length} complete${cols.length>2?` · part ${si/2+1} of ${Math.ceil(cols.length/2)}`:''}`,id==='studio'?'Arc Implementation Guide (Arc-SOP-001 v1.1, draft)':id==='da'?'ARC Data Agg Project Playbook (Mar 2026)':'Arc DE Project Playbook (v1.0, May 2026)');
+  s.addText(`${pct}%`,{x:10.2,y:0.3,w:2.63,h:1.0,fontFace:F,fontSize:54,bold:true,color:NAVY,align:'right',valign:'middle',margin:0});
+  s.addShape(p.ShapeType.roundRect,{x:0.5,y:1.72,w:12.33,h:0.12,rectRadius:0.05,fill:{color:'EDF0FA'},line:{color:'EDF0FA',width:0}});
+  if(pct>0)s.addShape(p.ShapeType.roundRect,{x:0.5,y:1.72,w:Math.max(12.33*pct/100,0.12),h:0.12,rectRadius:0.05,fill:{color:TEAL},line:{color:TEAL,width:0}});
+  [cols[si],cols[si+1]].forEach((col,ci)=>{if(!col)return;const x=ci?6.95:0.5,w=5.88;
+   col.forEach((l,j)=>{const y=2.1+j*lh;
+    if(l.h){s.addText(l.h,{x,y,w,h:lh,fontFace:F,fontSize:13,bold:true,color:NAVY,valign:'bottom',margin:0});s.addShape(p.ShapeType.line,{x,y:y+lh,w,h:0,line:{color:NAVY,width:1}});return}
+    const b=Math.min(0.22,lh-0.1);
+    s.addShape(p.ShapeType.rect,{x,y:y+(lh-b)/2,w:b,h:b,fill:{color:l.on?TEAL:'FFFFFF'},line:{color:l.on?TEAL:'9AA0BC',width:1}});
+    if(l.on)s.addText('✓',{x,y:y+(lh-b)/2,w:b,h:b,fontFace:F,fontSize:10,bold:true,color:'FFFFFF',align:'center',valign:'middle',margin:0});
+    s.addText(l.t,{x:x+0.36,y,w:w-0.36,h:lh,fontFace:F,fontSize:id==='studio'?13:11,color:l.on?MUTE:NAVY,valign:'middle',margin:0});
+   })});
+ }
+}
+async function checklistPptx(){
+ const vis=clVisible();if(!vis.length)return null;const client=$('client').value.trim();
+ const p=deck();vis.forEach(id=>checklistSlides(p,id,client));
+ return {blob:await p.write({outputType:'blob'}),name:safe(`Arc checklists${client?' - '+client:''} - ${iso(today)}`)+'.pptx'};
+}
+async function exportWith(fn,btn,st){
+ if(typeof PptxGenJS==='undefined'){st.textContent='The PowerPoint library didn\'t load. Check your connection and reload the page.';return}
+ btn.disabled=true;st.textContent='Building the slides…';
+ try{const r=await fn();if(r)await saveBlob(r.blob,r.name,st)}catch(e){st.textContent='Couldn\'t build the slides: '+(e&&e.message||'unknown error')}
+ btn.disabled=false;
+}
+$('xGantt').onclick=()=>exportWith(ganttPptx,$('xGantt'),$('xGanttSt'));
+$('xCheck').onclick=()=>exportWith(checklistPptx,$('xCheck'),$('xCheckSt'));
+
+/* ---------- module picker (modal) ---------- */
+const pick=$('pick');let draft=new Set();
+const openDlg=d=>{try{d.showModal()}catch(e){d.setAttribute('open','')}};
+const closeDlg=d=>{try{d.close()}catch(e){}d.removeAttribute('open')};
+const prodMods=()=>MODS.filter(m=>m.t===product);
+function pickCount(){const n=draft.size;$('pkCount').textContent=`${n} of ${prodMods().length} selected`;$('pkGo').disabled=!n;$('pkHint').textContent=n?'':'Pick at least one module.'}
+function renderPick(){
+ const list=prodMods();
+ $('pkTitle').textContent=`Which ${PRODUCTS[product].n} modules are you delivering?`;
+ $('pkList').className='pklist'+(list.length<6?' one':'');
+ $('pkList').innerHTML=list.map(m=>`<label class="pk"><input type="checkbox" value="${esc(m.id)}"${draft.has(m.id)?' checked':''}><span>${esc(m.n)}</span></label>`).join('');
+ pickCount();
+}
+function openPick(){if(!product)return;draft=new Set(picks[product]);renderPick();openDlg(pick)}
+$('pkList').addEventListener('change',e=>{const c=e.target;if(!c||!byId[c.value])return;c.checked?draft.add(c.value):draft.delete(c.value);pickCount()});
+$('pkAll').onclick=()=>{prodMods().forEach(m=>draft.add(m.id));renderPick()};
+$('pkNone').onclick=()=>{draft.clear();renderPick()};
+$('pkClose').onclick=()=>closeDlg(pick);
+$('pkForm').addEventListener('submit',e=>{e.preventDefault();if(!draft.size)return;picks[product]=new Set(draft);role='all';save();closeDlg(pick);renderAll()});
+pick.addEventListener('click',e=>{if(e.target===pick)closeDlg(pick)});
+/* Escape closes both dialogs, including when showModal isn't available */
+[pick,dlg].forEach(d=>d.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeDlg(d)}}));
+document.addEventListener('click',e=>{if(e.target.closest('[data-pick]'))openPick()});
+
+/* ---------- product, sections, phase ---------- */
+const toTop=()=>{try{window.scrollTo(0,0)}catch(e){}};
+function maybeAsk(){if(product&&!picks[product].size&&!asked[product]){asked[product]=true;save();openPick()}}
+function chooseProduct(p){product=p;store.set('arc-guide-product-line',p);role='all';view='tasks';renderAll();toTop();$('pName').focus();maybeAsk()}
+$('doors').addEventListener('click',e=>{const b=e.target.closest('[data-prod]');if(b)chooseProduct(b.dataset.prod)});
+$('swap').onclick=()=>chooseProduct(other(product));
+/* Home: back to the "What are you delivering?" screen; module picks per product are kept */
+$('home').onclick=()=>{product=null;store.set('arc-guide-product-line',null);renderAll();toTop();const d=document.querySelector('#doors .door');if(d)d.focus({preventScroll:true})};
+function setView(v){view=v;renderHead();toTop()}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;setView(b.dataset.v);const n=document.querySelector(`#tabs [data-v="${view}"]`);if(n)n.focus({preventScroll:true})});
+function setPhase(p,scroll){phase=p;save();renderRail();renderResults();if(scroll)$('tasks').scrollIntoView()}
+$('rail').addEventListener('click',e=>{const b=e.target.closest('.node');if(!b)return;const j=PH.findIndex(p=>p.id===b.dataset.p);setPhase(b.dataset.p);$('t'+j).focus({preventScroll:true})});
+$('rail').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const i=PH.findIndex(p=>p.id===phase),n=Math.max(0,Math.min(3,i+(e.key==='ArrowRight'?1:-1)));setPhase(PH[n].id);$('t'+n).focus()}});
+$('prev').onclick=()=>{const i=PH.findIndex(p=>p.id===phase);if(i>0)setPhase(PH[i-1].id,true)};
+$('next').onclick=()=>{const i=PH.findIndex(p=>p.id===phase);if(i<3)setPhase(PH[i+1].id,true)};
+$('roles').addEventListener('change',e=>{role=ROLES.some(r=>r[0]===e.target.value)?e.target.value:'all';renderResults()});
+$('trk').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;trk=b.dataset.t==='de'?'de':'da';role='all';save();renderResults();const n=document.querySelector(`#trk [data-t="${trk}"]`);if(n)n.focus({preventScroll:true})});
+simpleTable('prep',prep);simpleTable('tf',tf);simpleTable('gl',gl);
+
+maybeAsk();
+renderAll();
+}
+</script>
+
+</body></html>
